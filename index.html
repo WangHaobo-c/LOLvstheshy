@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>全英雄大战姜丝 · WORLDS EDITION</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="stage-container">
+    <canvas id="game-canvas" width="1376" height="726"></canvas>
+
+    <!-- 开场主界面：英雄联盟全球总决赛黑金海克斯风格（含关卡选择） -->
+    <div id="start-overlay" class="overlay active">
+      <div class="hextech-modal">
+        <svg class="modal-frame-svg" viewBox="0 0 600 450" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#f0e6d2" />
+              <stop offset="35%" stop-color="#c8aa6e" />
+              <stop offset="70%" stop-color="#785a28" />
+              <stop offset="100%" stop-color="#c8aa6e" />
+            </linearGradient>
+          </defs>
+          <polygon points="24,3 576,3 597,24 597,426 576,447 24,447 3,426 3,24"
+                   fill="none" stroke="url(#goldGrad)" stroke-width="2.5" />
+          <polygon points="30,10 570,10 590,30 590,420 570,440 30,440 10,420 10,30"
+                   fill="none" stroke="rgba(200,170,110,0.32)" stroke-width="1" />
+          <polygon points="300,0 309,7 300,14 291,7" fill="#f0e6d2" />
+          <polygon points="300,436 309,443 300,450 291,443" fill="#c8aa6e" />
+          <polyline points="3,46 3,24 24,3 46,3" fill="none" stroke="#f0e6d2" stroke-width="3" />
+          <polyline points="554,3 576,3 597,24 597,46" fill="none" stroke="#f0e6d2" stroke-width="3" />
+          <polyline points="3,404 3,426 24,447 46,447" fill="none" stroke="#c8aa6e" stroke-width="3" />
+          <polyline points="554,447 576,447 597,426 597,404" fill="none" stroke="#c8aa6e" stroke-width="3" />
+        </svg>
+
+        <div class="crest-showcase">
+          <div class="hextech-halo"></div>
+          <img class="worlds-crest-img" alt="Worlds Championship" />
+        </div>
+
+        <div class="eyebrow-divider">
+          <span class="line-l"></span>
+          <span class="eyebrow-text">WORLDS SPECIAL EDITION</span>
+          <span class="line-r"></span>
+        </div>
+
+        <h1 class="hex-title">全英雄大战姜丝</h1>
+        <p class="hex-subtitle">选择作战关卡 · 捍卫全球总决赛召唤师奖杯</p>
+
+        <div class="level-selector">
+          <button class="lvl-pill" data-level="1-1">STAGE 1-1 · 单路初遇</button>
+          <button class="lvl-pill" data-level="1-2">STAGE 1-2 · 三路铁男</button>
+          <button class="lvl-pill active" data-level="1-3">STAGE 1-3 · 五路钢背</button>
+        </div>
+
+        <button id="btn-start-game" class="hextech-btn primary">
+          <span class="btn-text">开始对局</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 水晶哥解说台词框 -->
+    <div id="dave-layer" class="hidden">
+      <div id="dave-actor">
+        <img id="dave-img" alt="水晶哥" />
+      </div>
+      <div id="dave-dialog">
+        <div class="dialog-header">
+          <img class="dialog-mark" alt="" />
+          <span class="dialog-speaker">特邀前线指挥 · 水晶哥</span>
+          <span id="dialog-stage-tag" class="dialog-tag">STAGE 1-3</span>
+        </div>
+        <div id="dave-text"></div>
+        <div class="dialog-footer">
+          <span class="continue-prompt">点击屏幕继续 ▸</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 战术暂停弹窗 -->
+    <div id="menu-overlay" class="overlay">
+      <div class="hextech-modal compact">
+        <svg class="modal-frame-svg" viewBox="0 0 420 360" preserveAspectRatio="none">
+          <polygon points="20,3 400,3 417,20 417,340 400,357 20,357 3,340 3,20"
+                   fill="none" stroke="#c8aa6e" stroke-width="2.2" />
+          <polygon points="26,9 394,9 411,26 411,334 394,351 26,351 9,334 9,26"
+                   fill="none" stroke="rgba(200,170,110,0.28)" stroke-width="1" />
+          <polygon points="210,0 217,6 210,12 203,6" fill="#f0e6d2" />
+        </svg>
+
+        <img class="pause-mark-img" alt="" />
+        <div class="eyebrow-divider">
+          <span class="line-l"></span>
+          <span class="eyebrow-text">TACTICAL PAUSE</span>
+          <span class="line-r"></span>
+        </div>
+        <h2 class="hex-modal-heading">战术暂停</h2>
+
+        <div class="menu-btn-group">
+          <button id="btn-resume" class="hextech-btn primary">
+            <span class="btn-text">返回对局</span>
+          </button>
+          <button id="btn-fullscreen" class="hextech-btn secondary">
+            <span class="btn-text">全屏 / 窗口</span>
+          </button>
+          <button id="btn-music" class="hextech-btn secondary">
+            <span class="btn-text">背景音乐：开</span>
+          </button>
+          <button id="btn-restart" class="hextech-btn secondary">
+            <span class="btn-text">重新部署</span>
+          </button>
+          <button id="btn-back-title" class="hextech-btn secondary">
+            <span class="btn-text">返回选关</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 胜负结算界面 -->
+    <div id="end-overlay" class="overlay">
+      <div id="end-modal" class="hextech-modal">
+        <svg class="modal-frame-svg" viewBox="0 0 600 430" preserveAspectRatio="none">
+          <polygon points="24,3 576,3 597,24 597,406 576,427 24,427 3,406 3,24"
+                   fill="none" stroke="#c8aa6e" stroke-width="2.5" />
+          <polygon points="30,10 570,10 590,30 590,400 570,420 30,420 10,400 10,30"
+                   fill="none" stroke="rgba(200,170,110,0.32)" stroke-width="1" />
+          <polygon points="300,0 309,7 300,14 291,7" fill="#f0e6d2" />
+          <polygon points="300,416 309,423 300,430 291,423" fill="#c8aa6e" />
+          <polyline points="3,46 3,24 24,3 46,3" fill="none" stroke="#f0e6d2" stroke-width="3" />
+          <polyline points="554,3 576,3 597,24 597,46" fill="none" stroke="#f0e6d2" stroke-width="3" />
+          <polyline points="3,384 3,406 24,427 46,427" fill="none" stroke="#c8aa6e" stroke-width="3" />
+          <polyline points="554,427 576,427 597,406 597,384" fill="none" stroke="#c8aa6e" stroke-width="3" />
+        </svg>
+
+        <div class="crest-showcase">
+          <div class="hextech-halo"></div>
+          <img class="worlds-crest-img" alt="Worlds Championship" />
+        </div>
+
+        <div class="eyebrow-divider">
+          <span class="line-l"></span>
+          <span id="end-eyebrow" class="eyebrow-text">VICTORY · STAGE CLEAR</span>
+          <span class="line-r"></span>
+        </div>
+
+        <h2 id="end-title" class="hex-title small">关卡完成</h2>
+        <p id="end-desc" class="hex-subtitle">成功击退姜丝大军，捍卫了召唤师奖杯！</p>
+
+        <div class="end-btn-row">
+          <button id="btn-next-level" class="hextech-btn primary hidden">
+            <span class="btn-text">前往下一关 (1-2)</span>
+          </button>
+          <button id="btn-play-again" class="hextech-btn primary">
+            <span class="btn-text">再次挑战</span>
+          </button>
+          <button id="btn-end-title" class="hextech-btn secondary">
+            <span class="btn-text">返回选关</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets_bundle.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

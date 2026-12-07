@@ -1,0 +1,477 @@
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 25%, rgba(16, 48, 88, 0.35) 0%, transparent 60%),
+    radial-gradient(circle at 50% 50%, #09101d 0%, #04070d 100%);
+  font-family: "Beaufort for LOL", "Cinzel", "Microsoft YaHei", "PingFang SC", sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+#stage-container {
+  position: relative;
+  width: min(98vw, calc(96vh * (1376 / 726)));
+  aspect-ratio: 1376 / 726;
+  overflow: hidden;
+  border: 1px solid rgba(200, 170, 110, 0.55);
+  box-shadow:
+    0 0 0 1px rgba(6, 12, 24, 0.95),
+    0 24px 70px rgba(0, 0, 0, 0.9),
+    0 0 45px rgba(10, 110, 180, 0.16);
+  background: #070d18;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ==================== 英雄联盟全球总决赛 · 海克斯黑金弹窗体系 ==================== */
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(7, 16, 32, 0.68) 0%, rgba(3, 6, 14, 0.84) 100%);
+  backdrop-filter: blur(6px);
+  display: none;
+  justify-content: center;
+  align-items: center;
+  z-index: 30;
+  animation: overlayFadeIn 0.24s ease-out;
+}
+
+.overlay.active {
+  display: flex;
+}
+
+@keyframes overlayFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.hextech-modal {
+  position: relative;
+  width: min(530px, 78%);
+  padding: 34px 48px 36px;
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 18%, rgba(18, 82, 168, 0.28) 0%, transparent 62%),
+    linear-gradient(180deg, rgba(9, 18, 34, 0.96) 0%, rgba(5, 10, 20, 0.98) 100%);
+  clip-path: polygon(
+    22px 0, calc(100% - 22px) 0,
+    100% 22px, 100% calc(100% - 22px),
+    calc(100% - 22px) 100%, 22px 100%,
+    0 calc(100% - 22px), 0 22px
+  );
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.92);
+  animation: modalRise 0.28s cubic-bezier(0.18, 0.88, 0.32, 1);
+}
+
+.hextech-modal.compact {
+  width: min(370px, 68%);
+  padding: 22px 36px 26px;
+}
+
+.hextech-modal.compact .hex-modal-heading {
+  margin: 2px 0 14px;
+  font-size: 25px;
+}
+
+.hextech-modal.compact .menu-btn-group {
+  gap: 9px;
+}
+
+.hextech-modal.compact .hextech-btn {
+  padding: 9px 32px;
+  font-size: 14.5px;
+}
+
+.hextech-modal.defeat {
+  background:
+    radial-gradient(circle at 50% 18%, rgba(175, 32, 42, 0.25) 0%, transparent 62%),
+    linear-gradient(180deg, rgba(16, 11, 20, 0.96) 0%, rgba(8, 7, 14, 0.98) 100%);
+}
+
+@keyframes modalRise {
+  from { transform: translateY(12px) scale(0.97); opacity: 0; }
+  to   { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.modal-frame-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.crest-showcase {
+  position: relative;
+  width: 112px;
+  height: 136px;
+  margin: 0 auto 10px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.hextech-halo {
+  position: absolute;
+  width: 122px;
+  height: 122px;
+  border-radius: 50%;
+  border: 1px dashed rgba(200, 170, 110, 0.38);
+  box-shadow: 0 0 34px rgba(20, 128, 220, 0.32), inset 0 0 20px rgba(200, 170, 110, 0.12);
+  animation: slowOrbit 22s linear infinite;
+}
+
+@keyframes slowOrbit {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.worlds-crest-img {
+  position: relative;
+  height: 132px;
+  width: auto;
+  filter: drop-shadow(0 6px 18px rgba(15, 115, 220, 0.45));
+  z-index: 1;
+}
+
+.pause-mark-img {
+  height: 58px;
+  width: auto;
+  margin-bottom: 10px;
+  opacity: 0.92;
+  filter: drop-shadow(0 4px 12px rgba(200, 170, 110, 0.28));
+}
+
+.eyebrow-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.eyebrow-divider .line-l,
+.eyebrow-divider .line-r {
+  height: 1px;
+  width: 64px;
+}
+
+.eyebrow-divider .line-l {
+  background: linear-gradient(90deg, transparent, #c8aa6e);
+}
+
+.eyebrow-divider .line-r {
+  background: linear-gradient(270deg, transparent, #c8aa6e);
+}
+
+.eyebrow-text {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 2.6px;
+  color: #c8aa6e;
+  text-transform: uppercase;
+}
+
+.hex-title {
+  margin: 2px 0 8px;
+  font-size: 40px;
+  font-weight: 900;
+  letter-spacing: 3px;
+  background: linear-gradient(180deg, #fffaf0 0%, #f0e6d2 42%, #c8aa6e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.85));
+}
+
+.hex-title.small {
+  font-size: 34px;
+}
+
+.hex-modal-heading {
+  margin: 2px 0 22px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  color: #f0e6d2;
+}
+
+.hex-subtitle {
+  margin: 0 0 18px;
+  font-size: 14.5px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  color: #a09b8c;
+}
+
+.level-selector {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.lvl-pill {
+  background: rgba(8, 16, 28, 0.88);
+  color: #a09b8c;
+  border: 1px solid rgba(200, 170, 110, 0.38);
+  padding: 8px 18px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  cursor: pointer;
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+  transition: all 0.16s ease;
+}
+
+.lvl-pill:hover {
+  color: #f0e6d2;
+  border-color: #c8aa6e;
+}
+
+.lvl-pill.active {
+  background: linear-gradient(180deg, rgba(10, 200, 185, 0.22) 0%, rgba(12, 34, 54, 0.92) 100%);
+  color: #f0e6d2;
+  border-color: #0ac8b9;
+  box-shadow: 0 0 14px rgba(10, 200, 185, 0.28);
+}
+
+.end-btn-row {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.hextech-btn.hidden {
+  display: none;
+}
+
+.menu-btn-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ==================== 海克斯客户端折角金属按钮 ==================== */
+.hextech-btn {
+  position: relative;
+  min-width: 210px;
+  padding: 12px 38px;
+  background: linear-gradient(180deg, #1e2328 0%, #11161d 100%);
+  color: #f0e6d2;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 2.5px;
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
+  transition: transform 0.12s ease, filter 0.18s ease, color 0.18s ease;
+  overflow: hidden;
+}
+
+/* 双层拉丝金边框模拟 */
+.hextech-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  background: linear-gradient(180deg, #f0e6d2 0%, #c8aa6e 48%, #785a28 100%);
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.hextech-btn.primary {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(10, 200, 185, 0.24) 0%, transparent 70%),
+    linear-gradient(180deg, #162436 0%, #0b1320 100%);
+}
+
+.hextech-btn.secondary {
+  min-width: 210px;
+  color: #cdbe91;
+}
+
+/* 悬停流光扫掠 */
+.hextech-btn::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 75%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(240, 230, 210, 0.26), transparent);
+  transform: skewX(-25deg);
+  transition: left 0.45s ease;
+  pointer-events: none;
+}
+
+.hextech-btn:hover {
+  color: #ffffff;
+  filter: brightness(1.18) drop-shadow(0 0 14px rgba(200, 170, 110, 0.35));
+}
+
+.hextech-btn:hover::after {
+  left: 145%;
+}
+
+.hextech-btn:active {
+  transform: scale(0.97);
+}
+
+.btn-text {
+  position: relative;
+  z-index: 1;
+}
+
+/* ==================== 水晶哥解说席海克斯下三分之一对白栏 ==================== */
+#dave-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 5% 3.2% 3.5%;
+  background: linear-gradient(180deg, transparent 52%, rgba(4, 9, 18, 0.58) 100%);
+  cursor: pointer;
+}
+
+#dave-layer.hidden {
+  display: none;
+}
+
+#dave-actor {
+  width: 21%;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  transform-origin: 50% 95%;
+  margin-bottom: -3.2%;
+  z-index: 2;
+}
+
+#dave-img {
+  width: 100%;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.72));
+  transform-origin: 50% 92%;
+}
+
+@keyframes krystalDaveTalk {
+  0%   { transform: translateY(0) rotate(0deg) scale(1, 1); }
+  16%  { transform: translateY(-4.5%) rotate(-6deg) scale(1.05, 0.95); }
+  34%  { transform: translateY(-1.5%) rotate(7deg) scale(0.96, 1.05); }
+  52%  { transform: translateY(-3%) rotate(-5deg) scale(1.03, 0.97); }
+  72%  { transform: translateY(-1%) rotate(4deg) scale(0.99, 1.02); }
+  100% { transform: translateY(0) rotate(0deg) scale(1, 1); }
+}
+
+#dave-actor.animate-once #dave-img {
+  animation: krystalDaveTalk 0.5s cubic-bezier(0.25, 0.8, 0.35, 1);
+}
+
+#dave-dialog {
+  flex: 1;
+  max-width: 680px;
+  margin-left: 14px;
+  margin-bottom: 10px;
+  padding: 16px 26px 14px;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(16, 108, 190, 0.24) 0%, transparent 55%),
+    linear-gradient(180deg, rgba(8, 16, 30, 0.93) 0%, rgba(5, 10, 20, 0.96) 100%);
+  border: 1.5px solid #c8aa6e;
+  box-shadow:
+    inset 0 0 0 1px rgba(200, 170, 110, 0.18),
+    0 14px 36px rgba(0, 0, 0, 0.75);
+  clip-path: polygon(
+    0 0, calc(100% - 18px) 0,
+    100% 18px, 100% 100%,
+    14px 100%, 0 calc(100% - 14px)
+  );
+  backdrop-filter: blur(8px);
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(200, 170, 110, 0.28);
+}
+
+.dialog-mark {
+  height: 18px;
+  width: auto;
+}
+
+.dialog-speaker {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: #c8aa6e;
+}
+
+.dialog-tag {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+  color: #0ac8b9;
+  border: 1px solid rgba(10, 200, 185, 0.45);
+  padding: 1px 7px;
+  background: rgba(10, 200, 185, 0.1);
+}
+
+#dave-text {
+  font-size: clamp(14px, 1.45vw, 19px);
+  font-weight: 600;
+  line-height: 1.6;
+  color: #f0e6d2;
+  letter-spacing: 0.4px;
+  min-height: 3.1em;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.continue-prompt {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: #c8aa6e;
+  animation: pulseGold 1.5s ease-in-out infinite;
+}
+
+@keyframes pulseGold {
+  0%, 100% { opacity: 0.65; }
+  50%      { opacity: 1; }
+}
