@@ -79,22 +79,27 @@ body {
 }
 
 .hextech-modal.compact {
-  width: min(370px, 68%);
-  padding: 22px 36px 26px;
+  width: min(392px, 72%);
+  padding: 20px 34px 24px;
+}
+
+.hextech-modal.compact .pause-mark-img {
+  height: 46px;
+  margin-bottom: 6px;
 }
 
 .hextech-modal.compact .hex-modal-heading {
-  margin: 2px 0 14px;
-  font-size: 25px;
+  margin: 2px 0 12px;
+  font-size: 24px;
 }
 
 .hextech-modal.compact .menu-btn-group {
-  gap: 9px;
+  gap: 8px;
 }
 
 .hextech-modal.compact .hextech-btn {
-  padding: 9px 32px;
-  font-size: 14.5px;
+  padding: 8.5px 30px;
+  font-size: 14px;
 }
 
 .hextech-modal.defeat {
@@ -474,4 +479,337 @@ body {
 @keyframes pulseGold {
   0%, 100% { opacity: 0.65; }
   50%      { opacity: 1; }
+}
+
+/* ==================== 页面常驻海克斯混音器 & 暂停菜单音量条 ==================== */
+.hud-audio-widget {
+  position: absolute;
+  top: 1.93%;
+  right: 11.55%;
+  height: 5.79%;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.hud-audio-pill {
+  height: 100%;
+  min-height: 30px;
+  display: flex;
+  align-items: stretch;
+  background: rgba(8, 16, 30, 0.93);
+  border: 1.8px solid #c8aa6e;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+  clip-path: polygon(
+    8px 0, calc(100% - 8px) 0,
+    100% 8px, 100% calc(100% - 8px),
+    calc(100% - 8px) 100%, 8px 100%,
+    0 calc(100% - 8px), 0 8px
+  );
+  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.hud-audio-widget:hover .hud-audio-pill,
+.hud-audio-widget.open .hud-audio-pill {
+  background: rgba(14, 28, 48, 0.97);
+  border-color: #f0e6d2;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), 0 0 12px rgba(10, 200, 185, 0.25);
+}
+
+.hud-audio-widget.is-muted .hud-audio-pill {
+  border-color: rgba(232, 64, 87, 0.85);
+}
+
+.audio-icon-btn,
+.audio-expand-btn {
+  background: transparent;
+  border: none;
+  color: #f0e6d2;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  padding: 0;
+}
+
+.audio-icon-btn {
+  padding: 0 9px 0 11px;
+  border-right: 1px solid rgba(200, 170, 110, 0.28);
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.audio-icon-btn:hover {
+  background: rgba(200, 170, 110, 0.14);
+}
+
+.ico-speaker {
+  width: clamp(14px, 1.3vw, 18px);
+  height: clamp(14px, 1.3vw, 18px);
+  fill: none;
+  stroke: #c8aa6e;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ico-speaker .spk-body {
+  fill: rgba(200, 170, 110, 0.25);
+}
+
+.ico-speaker .spk-wave-1,
+.ico-speaker .spk-wave-2 {
+  stroke: #0ac8b9;
+}
+
+.ico-speaker .spk-slash {
+  display: none;
+  stroke: #e84057;
+  stroke-width: 2.4;
+}
+
+.hud-audio-widget.is-muted .ico-speaker {
+  stroke: #e84057;
+}
+
+.hud-audio-widget.is-muted .ico-speaker .spk-wave-1,
+.hud-audio-widget.is-muted .ico-speaker .spk-wave-2 {
+  display: none;
+}
+
+.hud-audio-widget.is-muted .ico-speaker .spk-slash {
+  display: block;
+}
+
+.hud-audio-widget.low-vol:not(.is-muted) .ico-speaker .spk-wave-2 {
+  opacity: 0.22;
+}
+
+.audio-expand-btn {
+  gap: 5px;
+  padding: 0 11px 0 9px;
+  font-size: clamp(11px, 1.05vw, 14px);
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.audio-expand-btn:hover {
+  background: rgba(10, 200, 185, 0.10);
+}
+
+.audio-pill-label {
+  color: #f0e6d2;
+}
+
+.audio-pill-val {
+  color: #0ac8b9;
+  min-width: 3.1ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-audio-widget.is-muted .audio-pill-val {
+  color: #e84057;
+}
+
+.audio-chevron {
+  color: #c8aa6e;
+  font-size: 11px;
+  transition: transform 0.2s ease;
+}
+
+.hud-audio-widget.open .audio-chevron {
+  transform: rotate(180deg);
+}
+
+/* 下拉混音面板 */
+.hud-audio-popover {
+  margin-top: 7px;
+  width: clamp(220px, 18.5vw, 256px);
+  padding: 13px 16px 14px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(10, 200, 185, 0.16) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(9, 18, 34, 0.97) 0%, rgba(5, 11, 22, 0.98) 100%);
+  border: 1.6px solid #c8aa6e;
+  box-shadow:
+    inset 0 0 0 1px rgba(200, 170, 110, 0.18),
+    0 18px 42px rgba(0, 0, 0, 0.85);
+  clip-path: polygon(
+    10px 0, calc(100% - 10px) 0,
+    100% 10px, 100% calc(100% - 10px),
+    calc(100% - 10px) 100%, 10px 100%,
+    0 calc(100% - 10px), 0 10px
+  );
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s;
+}
+
+.hud-audio-widget.open .hud-audio-popover {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(200, 170, 110, 0.26);
+}
+
+.popover-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  color: #c8aa6e;
+}
+
+.mute-all-chip {
+  background: rgba(16, 28, 46, 0.9);
+  color: #cdbe91;
+  border: 1px solid rgba(200, 170, 110, 0.45);
+  padding: 2px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: all 0.15s ease;
+}
+
+.mute-all-chip:hover {
+  color: #f0e6d2;
+  border-color: #f0e6d2;
+}
+
+.mute-all-chip.active {
+  background: rgba(232, 64, 87, 0.2);
+  color: #ff8a98;
+  border-color: #e84057;
+}
+
+/* 暂停菜单内嵌音频面板 */
+.pause-audio-panel {
+  width: 100%;
+  max-width: 276px;
+  padding: 10px 14px 11px;
+  margin-bottom: 4px;
+  background: rgba(6, 13, 25, 0.78);
+  border: 1px solid rgba(200, 170, 110, 0.36);
+  clip-path: polygon(
+    8px 0, calc(100% - 8px) 0,
+    100% 8px, 100% calc(100% - 8px),
+    calc(100% - 8px) 100%, 8px 100%,
+    0 calc(100% - 8px), 0 8px
+  );
+}
+
+.vol-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vol-row + .vol-row {
+  margin-top: 10px;
+}
+
+.vol-row.compact + .vol-row.compact {
+  margin-top: 8px;
+}
+
+.vol-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mini-mute-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #f0e6d2;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: color 0.15s ease;
+}
+
+.mini-mute-btn:hover {
+  color: #0ac8b9;
+}
+
+.mini-mute-btn.channel-muted {
+  color: #e84057;
+  text-decoration: line-through;
+}
+
+.vol-pct {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0ac8b9;
+  font-variant-numeric: tabular-nums;
+}
+
+.vol-pct.muted {
+  color: #e84057;
+}
+
+/* 海克斯黑金青渐变滑块 */
+.hex-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    #0ac8b9 0%,
+    #c8aa6e var(--fill, 70%),
+    rgba(255, 255, 255, 0.14) var(--fill, 70%)
+  );
+  outline: none;
+  cursor: pointer;
+  border: 1px solid rgba(200, 170, 110, 0.32);
+}
+
+.hex-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: #f0e6d2;
+  border: 2px solid #c8aa6e;
+  box-shadow: 0 0 8px rgba(10, 200, 185, 0.75);
+  transform: rotate(45deg);
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.hex-slider::-webkit-slider-thumb:hover {
+  background: #ffffff;
+  border-color: #0ac8b9;
+  transform: rotate(45deg) scale(1.15);
+}
+
+.hex-slider::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  background: #f0e6d2;
+  border: 2px solid #c8aa6e;
+  border-radius: 0;
+  transform: rotate(45deg);
+  cursor: pointer;
 }

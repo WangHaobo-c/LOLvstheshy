@@ -10,6 +10,48 @@
   <div id="stage-container">
     <canvas id="game-canvas" width="1376" height="726"></canvas>
 
+    <!-- 页面常驻海克斯音量控制组件（右上角战术菜单旁，随时可调无需暂停） -->
+    <div id="hud-audio-widget" class="hud-audio-widget">
+      <div class="hud-audio-pill">
+        <button id="btn-quick-mute" class="audio-icon-btn" title="一键静音 / 恢复 (滚轮可快速微调)">
+          <svg class="ico-speaker" viewBox="0 0 24 24" aria-hidden="true">
+            <path class="spk-body" d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path class="spk-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path class="spk-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            <line class="spk-slash" x1="22" y1="3" x2="3" y2="21" />
+          </svg>
+        </button>
+        <button id="btn-audio-expand" class="audio-expand-btn" title="展开音量混音台">
+          <span class="audio-pill-label">音量</span>
+          <span id="hud-vol-readout" class="audio-pill-val">70%</span>
+          <span class="audio-chevron">▾</span>
+        </button>
+      </div>
+
+      <div id="hud-audio-popover" class="hud-audio-popover">
+        <div class="popover-head">
+          <span class="popover-title">AUDIO MIXER · 混音控制</span>
+          <button id="btn-mute-all-text" class="mute-all-chip">全部静音</button>
+        </div>
+
+        <div class="vol-row">
+          <div class="vol-row-top">
+            <button id="btn-bgm-mute" class="mini-mute-btn" title="静音/恢复背景音乐">♪ 音乐</button>
+            <span id="val-bgm-hud" class="vol-pct">65%</span>
+          </div>
+          <input id="slider-bgm-hud" class="hex-slider" type="range" min="0" max="100" value="65" />
+        </div>
+
+        <div class="vol-row">
+          <div class="vol-row-top">
+            <button id="btn-sfx-mute" class="mini-mute-btn" title="静音/恢复游戏音效">✦ 音效</button>
+            <span id="val-sfx-hud" class="vol-pct">80%</span>
+          </div>
+          <input id="slider-sfx-hud" class="hex-slider" type="range" min="0" max="100" value="80" />
+        </div>
+      </div>
+    </div>
+
     <!-- 开场主界面：英雄联盟全球总决赛黑金海克斯风格（含关卡选择） -->
     <div id="start-overlay" class="overlay active">
       <div class="hextech-modal">
@@ -98,14 +140,28 @@
         <h2 class="hex-modal-heading">战术暂停</h2>
 
         <div class="menu-btn-group">
+          <div class="pause-audio-panel">
+            <div class="vol-row compact">
+              <div class="vol-row-top">
+                <button id="btn-bgm-mute-pause" class="mini-mute-btn" title="静音/恢复背景音乐">♪ 背景音乐</button>
+                <span id="val-bgm-pause" class="vol-pct">65%</span>
+              </div>
+              <input id="slider-bgm-pause" class="hex-slider" type="range" min="0" max="100" value="65" />
+            </div>
+            <div class="vol-row compact">
+              <div class="vol-row-top">
+                <button id="btn-sfx-mute-pause" class="mini-mute-btn" title="静音/恢复游戏音效">✦ 游戏音效</button>
+                <span id="val-sfx-pause" class="vol-pct">80%</span>
+              </div>
+              <input id="slider-sfx-pause" class="hex-slider" type="range" min="0" max="100" value="80" />
+            </div>
+          </div>
+
           <button id="btn-resume" class="hextech-btn primary">
             <span class="btn-text">返回对局</span>
           </button>
           <button id="btn-fullscreen" class="hextech-btn secondary">
             <span class="btn-text">全屏 / 窗口</span>
-          </button>
-          <button id="btn-music" class="hextech-btn secondary">
-            <span class="btn-text">背景音乐：开</span>
           </button>
           <button id="btn-restart" class="hextech-btn secondary">
             <span class="btn-text">重新部署</span>

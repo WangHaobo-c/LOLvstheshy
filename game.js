@@ -225,40 +225,91 @@
     });
   }
 
+  // ==================== 双通道音量控制系统 (BGM + SFX + 本地持久化) ====================
+  const AUDIO_STORAGE_KEY = "lol_pvz_audio_v1";
+  const audioCfg = {
+    allMuted: false,
+    bgmVol: 65,     // 0..100
+    bgmMuted: false,
+    sfxVol: 80,     // 0..100
+    sfxMuted: false
+  };
+  try {
+    const savedAudio = JSON.parse(localStorage.getItem(AUDIO_STORAGE_KEY) || "null");
+    if (savedAudio && typeof savedAudio === "object") {
+      if (typeof savedAudio.allMuted === "boolean") audioCfg.allMuted = savedAudio.allMuted;
+      if (typeof savedAudio.bgmVol === "number") audioCfg.bgmVol = Math.max(0, Math.min(100, Math.round(savedAudio.bgmVol)));
+      if (typeof savedAudio.bgmMuted === "boolean") audioCfg.bgmMuted = savedAudio.bgmMuted;
+      if (typeof savedAudio.sfxVol === "number") audioCfg.sfxVol = Math.max(0, Math.min(100, Math.round(savedAudio.sfxVol)));
+      if (typeof savedAudio.sfxMuted === "boolean") audioCfg.sfxMuted = savedAudio.sfxMuted;
+    }
+  } catch (_) {}
+
+  function saveAudioCfg() {
+    try {
+      localStorage.setItem(AUDIO_STORAGE_KEY, JSON.stringify(audioCfg));
+    } catch (_) {}
+  }
+
+  function effectiveBgmVolume() {
+    if (audioCfg.allMuted || audioCfg.bgmMuted || audioCfg.bgmVol <= 0) return 0;
+    // Map 0..100% smoothly to 0..0.75 HTMLAudio gain so 100% is rich and crisp without clipping
+    return Math.min(1, (audioCfg.bgmVol / 100) * 0.75);
+  }
+
+  function effectiveSfxMultiplier() {
+    if (audioCfg.allMuted || audioCfg.sfxMuted || audioCfg.sfxVol <= 0) return 0;
+    // 80% = 1.0x baseline SFX loudness; 100% = 1.25x boosted
+    return audioCfg.sfxVol / 80;
+  }
+
   // WebAudio + Extracted Audio Players
   let audioCtx = null;
+  let sfxMasterGain = null;
+  const activeSfxEls = new Set();
+
   function ensureAudio() {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) audioCtx = new AC();
+      if (AC) {
+        audioCtx = new AC();
+        sfxMasterGain = audioCtx.createGain();
+        sfxMasterGain.gain.value = effectiveSfxMultiplier();
+        sfxMasterGain.connect(audioCtx.destination);
+      }
     }
     if (audioCtx && audioCtx.state === "suspended") {
       audioCtx.resume();
     }
   }
 
-  function playBundledAudio(key, volume = 0.88) {
+  function playBundledAudio(key, baseVolume = 0.88) {
     ensureAudio();
+    const mult = effectiveSfxMultiplier();
+    if (mult <= 0.001) return;
     if (ASSETS[key]) {
       try {
         const a = new Audio(ASSETS[key]);
-        a.volume = volume;
-        a.play().catch(() => {});
+        a._baseVol = baseVolume;
+        a.volume = Math.max(0, Math.min(1, baseVolume * mult));
+        activeSfxEls.add(a);
+        const cleanup = () => activeSfxEls.delete(a);
+        a.addEventListener("ended", cleanup, { once: true });
+        a.addEventListener("error", cleanup, { once: true });
+        a.play().catch(cleanup);
       } catch (_) {}
     }
   }
 
   // ==================== 背景音乐 BGM（《突然的陀螺》循环播放） ====================
-  const BGM_VOLUME = 0.42;
   let bgmEl = null;
-  let bgmEnabled = true;
   let bgmFadeTimer = null;
 
   function getBgm() {
     if (!bgmEl && ASSETS.bgm) {
       bgmEl = new Audio(ASSETS.bgm);
       bgmEl.loop = true;
-      bgmEl.volume = BGM_VOLUME;
+      bgmEl.volume = effectiveBgmVolume();
     }
     return bgmEl;
   }
@@ -283,18 +334,64 @@
 
   function playBgm(restart = false) {
     const el = getBgm();
-    if (!el || !bgmEnabled) return;
+    if (!el) return;
     if (restart) el.currentTime = 0;
+    const target = effectiveBgmVolume();
+    if (target <= 0.001) {
+      if (bgmFadeTimer) {
+        clearInterval(bgmFadeTimer);
+        bgmFadeTimer = null;
+      }
+      el.volume = 0;
+      el.pause();
+      return;
+    }
     el.play().catch(() => {});
-    fadeBgmTo(BGM_VOLUME, 400);
+    fadeBgmTo(target, 360);
   }
 
   function pauseBgm() {
-    if (bgmEl && !bgmEl.paused) fadeBgmTo(0, 300, true);
+    if (bgmEl && !bgmEl.paused) fadeBgmTo(0, 280, true);
+  }
+
+  function applyLiveAudioVolumes() {
+    const sfxMult = effectiveSfxMultiplier();
+    if (sfxMasterGain && audioCtx) {
+      sfxMasterGain.gain.setValueAtTime(sfxMult, audioCtx.currentTime);
+    }
+    activeSfxEls.forEach((a) => {
+      try {
+        a.volume = Math.max(0, Math.min(1, (a._baseVol || 0.88) * sfxMult));
+      } catch (_) {}
+    });
+
+    const bgmTarget = effectiveBgmVolume();
+    const el = getBgm();
+    if (el) {
+      if (bgmFadeTimer) {
+        clearInterval(bgmFadeTimer);
+        bgmFadeTimer = null;
+      }
+      const inBgmSession =
+        state &&
+        (state.phase === "intro" ||
+          state.phase === "readyset" ||
+          state.phase === "playing" ||
+          state.phase === "paused");
+      if (bgmTarget <= 0.001) {
+        el.volume = 0;
+        if (!el.paused) el.pause();
+      } else {
+        el.volume = bgmTarget;
+        if (inBgmSession && el.paused) {
+          el.play().catch(() => {});
+        }
+      }
+    }
   }
 
   function playTone(freq, type, dur, vol = 0.12, slideTo = null, delay = 0) {
-    if (!audioCtx) return;
+    if (!audioCtx || effectiveSfxMultiplier() <= 0.001) return;
     const t0 = audioCtx.currentTime + delay;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -305,13 +402,13 @@
     gain.gain.linearRampToValueAtTime(vol, t0 + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
     osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    gain.connect(sfxMasterGain || audioCtx.destination);
     osc.start(t0);
     osc.stop(t0 + dur + 0.02);
   }
 
   function playNoise(dur, vol = 0.12, filterFreq = 1000) {
-    if (!audioCtx) return;
+    if (!audioCtx || effectiveSfxMultiplier() <= 0.001) return;
     const len = Math.floor(audioCtx.sampleRate * dur);
     const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
     const d = buf.getChannelData(0);
@@ -327,7 +424,7 @@
     gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(audioCtx.destination);
+    gain.connect(sfxMasterGain || audioCtx.destination);
     src.start(t0);
   }
 
@@ -589,27 +686,253 @@
     }
   });
 
+  // ==================== 页面海克斯混音器 & 暂停菜单音量条绑定 ====================
+  const hudAudioWidget = document.getElementById("hud-audio-widget");
+  const btnQuickMute = document.getElementById("btn-quick-mute");
+  const btnAudioExpand = document.getElementById("btn-audio-expand");
+  const btnMuteAllText = document.getElementById("btn-mute-all-text");
+  const hudVolReadout = document.getElementById("hud-vol-readout");
+
+  const sliderBgmHud = document.getElementById("slider-bgm-hud");
+  const sliderSfxHud = document.getElementById("slider-sfx-hud");
+  const sliderBgmPause = document.getElementById("slider-bgm-pause");
+  const sliderSfxPause = document.getElementById("slider-sfx-pause");
+
+  const valBgmHud = document.getElementById("val-bgm-hud");
+  const valSfxHud = document.getElementById("val-sfx-hud");
+  const valBgmPause = document.getElementById("val-bgm-pause");
+  const valSfxPause = document.getElementById("val-sfx-pause");
+
+  const btnBgmMute = document.getElementById("btn-bgm-mute");
+  const btnSfxMute = document.getElementById("btn-sfx-mute");
+  const btnBgmMutePause = document.getElementById("btn-bgm-mute-pause");
+  const btnSfxMutePause = document.getElementById("btn-sfx-mute-pause");
+
+  function syncAudioUI() {
+    const bgmIsOff = audioCfg.allMuted || audioCfg.bgmMuted || audioCfg.bgmVol <= 0;
+    const sfxIsOff = audioCfg.allMuted || audioCfg.sfxMuted || audioCfg.sfxVol <= 0;
+    const totallySilent = bgmIsOff && sfxIsOff;
+
+    const dispBgm = bgmIsOff ? 0 : audioCfg.bgmVol;
+    const dispSfx = sfxIsOff ? 0 : audioCfg.sfxVol;
+
+    [sliderBgmHud, sliderBgmPause].forEach((el) => {
+      if (!el) return;
+      el.value = String(audioCfg.bgmVol);
+      el.style.setProperty("--fill", `${dispBgm}%`);
+    });
+    [sliderSfxHud, sliderSfxPause].forEach((el) => {
+      if (!el) return;
+      el.value = String(audioCfg.sfxVol);
+      el.style.setProperty("--fill", `${dispSfx}%`);
+    });
+
+    [valBgmHud, valBgmPause].forEach((el) => {
+      if (!el) return;
+      el.textContent = bgmIsOff ? "静音" : `${audioCfg.bgmVol}%`;
+      el.classList.toggle("muted", bgmIsOff);
+    });
+    [valSfxHud, valSfxPause].forEach((el) => {
+      if (!el) return;
+      el.textContent = sfxIsOff ? "静音" : `${audioCfg.sfxVol}%`;
+      el.classList.toggle("muted", sfxIsOff);
+    });
+
+    [btnBgmMute, btnBgmMutePause].forEach((el) => {
+      if (el) el.classList.toggle("channel-muted", bgmIsOff);
+    });
+    [btnSfxMute, btnSfxMutePause].forEach((el) => {
+      if (el) el.classList.toggle("channel-muted", sfxIsOff);
+    });
+
+    if (hudAudioWidget) {
+      hudAudioWidget.classList.toggle("is-muted", totallySilent);
+      const avgVol = Math.round((dispBgm + dispSfx) * 0.5);
+      hudAudioWidget.classList.toggle("low-vol", !totallySilent && avgVol < 45);
+      if (hudVolReadout) {
+        hudVolReadout.textContent = totallySilent ? "静音" : `${avgVol}%`;
+      }
+    }
+    if (btnMuteAllText) {
+      btnMuteAllText.textContent = totallySilent ? "恢复声音" : "全部静音";
+      btnMuteAllText.classList.toggle("active", totallySilent);
+    }
+  }
+
+  function toggleAllMute() {
+    ensureAudio();
+    const currentlySilent =
+      audioCfg.allMuted ||
+      ((audioCfg.bgmMuted || audioCfg.bgmVol <= 0) && (audioCfg.sfxMuted || audioCfg.sfxVol <= 0));
+    if (currentlySilent) {
+      audioCfg.allMuted = false;
+      if (audioCfg.bgmMuted && audioCfg.sfxMuted) {
+        audioCfg.bgmMuted = false;
+        audioCfg.sfxMuted = false;
+      }
+      if (audioCfg.bgmVol <= 0 && audioCfg.sfxVol <= 0) {
+        audioCfg.bgmVol = 65;
+        audioCfg.sfxVol = 80;
+      }
+    } else {
+      audioCfg.allMuted = true;
+    }
+    saveAudioCfg();
+    applyLiveAudioVolumes();
+    syncAudioUI();
+    if (!audioCfg.allMuted) SFX.hexClick();
+  }
+
+  function handleBgmSliderInput(rawVal) {
+    ensureAudio();
+    audioCfg.bgmVol = Math.max(0, Math.min(100, Number(rawVal) || 0));
+    if (audioCfg.bgmVol > 0) {
+      audioCfg.bgmMuted = false;
+      audioCfg.allMuted = false;
+    }
+    saveAudioCfg();
+    applyLiveAudioVolumes();
+    syncAudioUI();
+  }
+
+  function handleSfxSliderInput(rawVal) {
+    ensureAudio();
+    audioCfg.sfxVol = Math.max(0, Math.min(100, Number(rawVal) || 0));
+    if (audioCfg.sfxVol > 0) {
+      audioCfg.sfxMuted = false;
+      audioCfg.allMuted = false;
+    }
+    saveAudioCfg();
+    applyLiveAudioVolumes();
+    syncAudioUI();
+  }
+
+  function toggleBgmChannelMute() {
+    ensureAudio();
+    if (audioCfg.allMuted) {
+      audioCfg.allMuted = false;
+      audioCfg.bgmMuted = false;
+      if (audioCfg.bgmVol <= 0) audioCfg.bgmVol = 65;
+    } else if (audioCfg.bgmMuted || audioCfg.bgmVol <= 0) {
+      audioCfg.bgmMuted = false;
+      if (audioCfg.bgmVol <= 0) audioCfg.bgmVol = 65;
+    } else {
+      audioCfg.bgmMuted = true;
+    }
+    saveAudioCfg();
+    applyLiveAudioVolumes();
+    syncAudioUI();
+    SFX.hexClick();
+  }
+
+  function toggleSfxChannelMute() {
+    ensureAudio();
+    if (audioCfg.allMuted) {
+      audioCfg.allMuted = false;
+      audioCfg.sfxMuted = false;
+      if (audioCfg.sfxVol <= 0) audioCfg.sfxVol = 80;
+    } else if (audioCfg.sfxMuted || audioCfg.sfxVol <= 0) {
+      audioCfg.sfxMuted = false;
+      if (audioCfg.sfxVol <= 0) audioCfg.sfxVol = 80;
+    } else {
+      audioCfg.sfxMuted = true;
+    }
+    saveAudioCfg();
+    applyLiveAudioVolumes();
+    syncAudioUI();
+    if (!audioCfg.sfxMuted) SFX.hexClick();
+  }
+
+  if (hudAudioWidget) {
+    let audioPinned = false;
+    let hoverCloseTimer = null;
+
+    ["mousedown", "click", "dblclick"].forEach((evName) => {
+      hudAudioWidget.addEventListener(evName, (e) => e.stopPropagation());
+    });
+
+    hudAudioWidget.addEventListener("mouseenter", () => {
+      if (hoverCloseTimer) clearTimeout(hoverCloseTimer);
+      hudAudioWidget.classList.add("open");
+    });
+
+    hudAudioWidget.addEventListener("mouseleave", () => {
+      if (audioPinned) return;
+      hoverCloseTimer = setTimeout(() => {
+        if (!audioPinned) hudAudioWidget.classList.remove("open");
+      }, 240);
+    });
+
+    if (btnAudioExpand) {
+      btnAudioExpand.addEventListener("click", () => {
+        SFX.hexClick();
+        const isOpen = hudAudioWidget.classList.contains("open");
+        if (isOpen && audioPinned) {
+          audioPinned = false;
+          hudAudioWidget.classList.remove("open");
+        } else {
+          audioPinned = true;
+          hudAudioWidget.classList.add("open");
+        }
+      });
+    }
+
+    document.addEventListener("mousedown", (e) => {
+      if (hudAudioWidget && !hudAudioWidget.contains(e.target)) {
+        audioPinned = false;
+        hudAudioWidget.classList.remove("open");
+      }
+    });
+
+    // 鼠标滚轮悬停快速调节音量（悬停在具体滑块行时单调该通道，悬停在顶部按钮时同步微调）
+    hudAudioWidget.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const step = e.deltaY < 0 ? 5 : -5;
+        if (sliderBgmHud && (e.target === sliderBgmHud || (btnBgmMute && btnBgmMute.parentElement.parentElement.contains(e.target)))) {
+          handleBgmSliderInput(audioCfg.bgmVol + step);
+        } else if (sliderSfxHud && (e.target === sliderSfxHud || (btnSfxMute && btnSfxMute.parentElement.parentElement.contains(e.target)))) {
+          handleSfxSliderInput(audioCfg.sfxVol + step);
+        } else {
+          audioCfg.allMuted = false;
+          handleBgmSliderInput(audioCfg.bgmVol + step);
+          handleSfxSliderInput(audioCfg.sfxVol + step);
+        }
+      },
+      { passive: false }
+    );
+  }
+
+  if (btnQuickMute) btnQuickMute.addEventListener("click", toggleAllMute);
+  if (btnMuteAllText) btnMuteAllText.addEventListener("click", toggleAllMute);
+  if (btnBgmMute) btnBgmMute.addEventListener("click", toggleBgmChannelMute);
+  if (btnBgmMutePause) btnBgmMutePause.addEventListener("click", toggleBgmChannelMute);
+  if (btnSfxMute) btnSfxMute.addEventListener("click", toggleSfxChannelMute);
+  if (btnSfxMutePause) btnSfxMutePause.addEventListener("click", toggleSfxChannelMute);
+
+  [sliderBgmHud, sliderBgmPause].forEach((el) => {
+    if (!el) return;
+    el.addEventListener("input", () => handleBgmSliderInput(el.value));
+  });
+  [sliderSfxHud, sliderSfxPause].forEach((el) => {
+    if (!el) return;
+    el.addEventListener("input", () => handleSfxSliderInput(el.value));
+    el.addEventListener("change", () => SFX.hexClick());
+  });
+
+  syncAudioUI();
+
   document.getElementById("btn-start-game").addEventListener("click", startIntro);
   document.getElementById("btn-resume").addEventListener("click", () => {
     SFX.hexClick();
     if (state.phase === "paused") {
       menuOverlay.classList.remove("active");
       state.phase = "playing";
-      playBgm(false);
+      applyLiveAudioVolumes();
     }
   });
-  const btnMusic = document.getElementById("btn-music");
-  if (btnMusic) {
-    btnMusic.addEventListener("click", () => {
-      SFX.hexClick();
-      bgmEnabled = !bgmEnabled;
-      btnMusic.querySelector(".btn-text").textContent = bgmEnabled ? "背景音乐：开" : "背景音乐：关";
-      if (!bgmEnabled && bgmEl) {
-        if (bgmFadeTimer) clearInterval(bgmFadeTimer);
-        bgmEl.pause();
-      }
-    });
-  }
   const btnFs = document.getElementById("btn-fullscreen");
   if (btnFs) {
     btnFs.addEventListener("click", () => {
@@ -881,7 +1204,6 @@
     if (inRect(x, y, UI_MENU_BTN) && (state.phase === "playing" || state.phase === "readyset")) {
       SFX.hexClick();
       state.phase = "paused";
-      pauseBgm();
       menuOverlay.classList.add("active");
       return;
     }
