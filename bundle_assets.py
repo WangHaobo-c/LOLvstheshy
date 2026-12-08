@@ -11,7 +11,7 @@ ASSETS_DIR = os.path.join(PROJECT_DIR, "assets")
 
 WEBP_KEYS = [
     "trophy", "krystal", "knight_card", "knight_normal", "knight_stealth",
-    "uzi_card", "uzi_normal",
+    "uzi_card", "uzi_normal", "uzi_body", "uzi_arms_cup",
     "bin_card", "bin_back", "bin_box_body", "bin_arm_lead", "bin_arm_rear", "bin_box_full",
     "baby_proj", "leaf_base", "sion_mower", "sion_fireball_0", "sion_fireball_1",
     "sion_fireball_2", "sion_fireball_3", "zombie_head", "zombie_arm",

@@ -36,7 +36,7 @@
     },
     bin: {
       id: "bin",
-      cost: 125,
+      cost: 100,
       cdMax: 15.0,
       cardKey: "bin_card",
       spriteKey: "bin_box_full"
@@ -115,7 +115,7 @@
       deck: ["uzi", "bin", "knight"],
       daveLines: [
         "兄弟们！第三关五路草坪全开，对面姜丝和铁男大军的数量也全面升级了！",
-        "这把咱们迎来了前排重装【钢背兽 Bin】（125经费，冷却为普通选手3倍）！种下后用鼠标【点他一下】就能随时转身切形态！",
+        "这把咱们迎来了前排重装【钢背兽 Bin】（100经费，冷却为普通选手3倍）！种下后用鼠标【点他一下】就能随时转身切形态！",
         "【钢背形态】拥有坚果级超强防御；切【健身形态】防御变为普通选手两倍，并打出近战三连拳+抱架缓冲！看准时机切形态抗伤输出！"
       ],
       waves: [
@@ -1059,18 +1059,19 @@
     });
   }
 
-  // Spawn trophy produced by Uzi (Sunflower arc pop!)
+  // Spawn trophy produced by Uzi (launched right from his hoisted Championship Cup!)
   function spawnUziTrophy(plant) {
     SFX.spawnSunCup();
-    spawnSplat(plant.x, plant.footY - 72, "#ffd54f", 8, 3.8);
-    const offsetSide = (Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 14);
+    spawnSplat(plant.x, plant.footY - 124, "#ffd54f", 12, 4.2);
+    spawnShockwaveRing(plant.x, plant.footY - 122, "rgba(255, 215, 64, 0.92)");
+    const offsetSide = (Math.random() < 0.5 ? -1 : 1) * (20 + Math.random() * 14);
     state.fallingTrophies.push({
       x: plant.x,
-      y: plant.footY - 78,
+      y: plant.footY - 122,
       targetY: plant.footY + 2,
       vx: offsetSide * 2.1,
-      vy: -165,
-      gravity: 520,
+      vy: -155,
+      gravity: 540,
       value: 25,
       collected: false,
       life: 13.0,
@@ -1571,9 +1572,24 @@
 
       if (p.kind === "uzi") {
         p.sunTimer -= dt;
+        // Rising golden energy sparkles during the 2.6s pre-trophy hoist sequence!
+        if (p.sunTimer > 0 && p.sunTimer <= 2.6 && Math.random() < dt * (p.sunTimer < 1.75 ? 14 : 7)) {
+          state.particles.push({
+            kind: "dot",
+            x: p.x + (Math.random() * 54 - 27),
+            y: p.footY - 16 - Math.random() * 48,
+            vx: (Math.random() - 0.5) * 24,
+            vy: -65 - Math.random() * 55,
+            gravity: -15,
+            r: 2.2 + Math.random() * 2.4,
+            color: Math.random() < 0.55 ? "#ffe082" : "#ffd54f",
+            life: 0.42 + Math.random() * 0.22,
+            maxLife: 0.64
+          });
+        }
         if (p.sunTimer <= 0) {
           p.sunTimer = p.sunInterval;
-          p.sunProducePop = 0.45;
+          p.sunProducePop = 0.58;
           spawnUziTrophy(p);
         }
         continue;
@@ -2379,33 +2395,142 @@
       }
 
       if (p.kind === "uzi") {
-        // Uzi Sunflower Happy Sway + Golden Radiance right before trophy pop!
-        let swayRot = Math.sin(p.swayPhase) * 0.048;
-        let sx = 1 + Math.sin(p.swayPhase * 2) * 0.022;
-        let sy = 1 - Math.sin(p.swayPhase * 2) * 0.022;
+        // ==================== UZI ARTICULATED TROPHY-PRODUCE ACTION ====================
+        // Stage 0 (sunTimer > 2.6s): Calm idle sway, arms & cup relaxed (+4.2px)
+        // Stage 1 (1.75s < sunTimer <= 2.6s): Deep squat charge-up + trembling golden energy ring
+        // Stage 2 (0s < sunTimer <= 1.75s): 3 joyous jumping trophy-hoist pumps overhead (-13px lift + sunburst!)
+        // Stage 3 (sunProducePop > 0): Climax upward pop & smooth landing back into sunflower leaves
+        let swayRot = Math.sin(p.swayPhase) * 0.044;
+        let sx = 1 + Math.sin(p.swayPhase * 2) * 0.02;
+        let sy = 1 - Math.sin(p.swayPhase * 2) * 0.02;
+        let bodyJumpY = 0;
+        let tremorX = 0;
+        let armLiftPx = 4.2 + Math.sin(p.swayPhase * 2) * 0.7;
+        let armTilt = 0;
+        let glowIntensity = 0;
 
         if (p.sunProducePop > 0) {
-          const popT = p.sunProducePop / 0.45;
-          sx += Math.sin(popT * Math.PI) * 0.1;
-          sy += Math.sin(popT * Math.PI) * 0.12;
-        }
+          const popProg = 1 - p.sunProducePop / 0.58; // 0 -> 1
+          const settle = Math.pow(1 - popProg, 2.1);
+          bodyJumpY = -12.5 * settle;
+          sx = 1 - 0.07 * settle + Math.sin(popProg * Math.PI) * 0.05;
+          sy = 1 + 0.11 * settle;
+          armLiftPx = 4.2 - 17.5 * settle;
+          glowIntensity = settle;
+        } else if (p.sunTimer <= 2.6 && p.sunTimer > 1.75) {
+          // Stage 1: Squat & Charge-Up ("蹲身蓄力聚金光")
+          const u = (2.6 - p.sunTimer) / 0.85; // 0 -> 1
+          const crouch = Math.sin(u * Math.PI * 0.5);
+          sx = 1 + 0.13 * crouch;
+          sy = 1 - 0.14 * crouch;
+          bodyJumpY = 5.5 * crouch;
+          tremorX = Math.sin(state.time * 48) * (1.8 * crouch);
+          armLiftPx = 4.2 + 3.8 * crouch;
+          swayRot = Math.sin(state.time * 28) * 0.03 * crouch;
+          glowIntensity = 0.25 + 0.35 * crouch;
 
-        const aboutToProduce = p.sunTimer < 1.35 || p.sunProducePop > 0;
-        if (aboutToProduce) {
-          const pulse = 0.6 + 0.4 * Math.sin(state.time * 12);
-          const halo = ctx.createRadialGradient(0, -68, 6, 0, -68, 62);
-          halo.addColorStop(0, `rgba(255, 238, 128, ${0.55 * pulse})`);
-          halo.addColorStop(1, "rgba(255, 193, 7, 0)");
-          ctx.fillStyle = halo;
+          // Expanding golden charge ring around sunflower leaf base
+          ctx.save();
+          ctx.strokeStyle = `rgba(255, 215, 64, ${0.25 + 0.55 * crouch})`;
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.arc(0, -68, 62, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.filter = `brightness(${1.15 + 0.22 * pulse}) saturate(1.15)`;
+          ctx.ellipse(0, -2, 34 + 14 * (1 - u), 10 + 4 * (1 - u), 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        } else if (p.sunTimer <= 1.75) {
+          // Stage 2: 3 Celebratory Jumping Trophy-Hoist Pumps ("狂喜三连蹦跳举杯！")
+          const u = Math.max(0, Math.min(1, (1.75 - p.sunTimer) / 1.75)); // 0 -> 1
+          const hop = Math.abs(Math.sin(u * 3 * Math.PI)); // 3 distinct upward pumps!
+          const uncrouch = Math.min(1, u * 5.0);
+          const amp = 0.72 + 0.28 * u;
+
+          bodyJumpY = 5.5 * (1 - uncrouch) - hop * 12.5 * amp;
+          sx = 1 + 0.07 * (1 - hop) - 0.06 * hop;
+          sy = 1 - 0.07 * (1 - hop) + 0.10 * hop;
+          swayRot = Math.sin(u * Math.PI * 3) * 0.105;
+          armLiftPx = 4.2 - (4.5 + 12.5 * hop * amp) * uncrouch;
+          armTilt = Math.sin(u * Math.PI * 6) * 0.055;
+          glowIntensity = 0.55 + 0.45 * Math.max(u, hop);
+
+          // Ground golden pulse ring synced with each jump!
+          ctx.save();
+          ctx.strokeStyle = `rgba(255, 224, 102, ${(1 - hop * 0.5) * 0.72})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(0, -1, 38 + hop * 10, 11 + hop * 3, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
         }
 
+        // Redraw responsive shadow squeeze when Uzi jumps into the air
+        if (bodyJumpY < -1) {
+          ctx.save();
+          ctx.fillStyle = "rgba(255, 215, 64, 0.18)";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, Math.max(22, 38 + bodyJumpY * 0.7), Math.max(6, 11 + bodyJumpY * 0.2), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.translate(tremorX, bodyJumpY);
         ctx.rotate(swayRot);
         ctx.scale(sx, sy);
-        if (images.uzi_normal) {
+
+        // Golden Championship Sunburst & Halo behind hoisted Summoner's Cup!
+        if (glowIntensity > 0.02) {
+          const cupCenterY = -104 + armLiftPx;
+          ctx.save();
+          ctx.translate(0, cupCenterY);
+
+          const haloR = 46 + 22 * glowIntensity;
+          const halo = ctx.createRadialGradient(0, 0, 5, 0, 0, haloR);
+          halo.addColorStop(0, `rgba(255, 248, 185, ${0.82 * glowIntensity})`);
+          halo.addColorStop(0.5, `rgba(255, 202, 40, ${0.46 * glowIntensity})`);
+          halo.addColorStop(1, "rgba(255, 160, 0, 0)");
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Rotating 8-point Worlds golden rays when hoisting!
+          if (glowIntensity > 0.42) {
+            const rayAlpha = Math.min(1, (glowIntensity - 0.42) / 0.58) * 0.65;
+            ctx.rotate(state.time * 2.6);
+            ctx.fillStyle = `rgba(255, 236, 140, ${rayAlpha})`;
+            for (let r = 0; r < 8; r++) {
+              ctx.rotate(Math.PI / 4);
+              ctx.beginPath();
+              ctx.moveTo(-4, 0);
+              ctx.lineTo(0, -(36 + 18 * glowIntensity));
+              ctx.lineTo(4, 0);
+              ctx.closePath();
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+
+        if (images.uzi_body && images.uzi_arms_cup) {
+          const w = 118;
+          const h = 164;
+          // 1. Articulated Raised Arms + World Championship Trophy (slides smoothly out of RNG sleeves!)
+          ctx.save();
+          ctx.translate(0, armLiftPx);
+          ctx.rotate(armTilt);
+          if (glowIntensity > 0.05) {
+            ctx.filter = `brightness(${1 + 0.32 * glowIntensity}) saturate(${1 + 0.18 * glowIntensity})`;
+          }
+          ctx.drawImage(images.uzi_arms_cup, -w * 0.5, -h + 9, w, h);
+          ctx.restore();
+
+          // 2. Uzi Head + RNG Black-Gold Jersey Cuffs + Sunflower Petals & Leaf Collar
+          ctx.save();
+          if (glowIntensity > 0.15) {
+            ctx.filter = `brightness(${1 + 0.14 * glowIntensity})`;
+          }
+          ctx.drawImage(images.uzi_body, -w * 0.5, -h + 9, w, h);
+          ctx.restore();
+        } else if (images.uzi_normal) {
           const w = 98;
           const h = 140;
           ctx.drawImage(images.uzi_normal, -w * 0.5, -h + 8, w, h);
