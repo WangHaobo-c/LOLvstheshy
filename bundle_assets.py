@@ -13,6 +13,7 @@ WEBP_KEYS = [
     "trophy", "krystal", "knight_card", "knight_normal", "knight_stealth",
     "uzi_card", "uzi_normal", "uzi_body", "uzi_arms_cup",
     "bin_card", "bin_back", "bin_box_body", "bin_arm_lead", "bin_arm_rear", "bin_box_full",
+    "jkl_card", "jkl_normal", "jkl_body", "jkl_head", "jkl_mic_arm",
     "baby_proj", "leaf_base", "sion_mower", "sion_fireball_0", "sion_fireball_1",
     "sion_fireball_2", "sion_fireball_3", "zombie_head", "zombie_arm",
     "worlds_crest", "worlds_mark",
@@ -22,6 +23,7 @@ WEBP_KEYS = [
     "ig_part_flag_arm", "ig_part_glow_arm", "ig_part_body",
     "mk_mace_arm", "mk_claw_arm", "mk_thigh_back", "mk_thigh_front",
     "mk_boot_back", "mk_boot_front", "mk_torso", "mk_helmet_head",
+    "sn_torso", "sn_axe_arm", "sn_fist_arm", "sn_leg_front", "sn_leg_back", "sn_head_gib",
 ]
 JPG_KEYS = ["bg_day_1_1", "bg_day_1_2", "bg_day_full"]
 MP3_KEYS = ["sion_ult", "morde_e", "bgm"]

@@ -47,6 +47,13 @@
       cdMax: 5.0,
       cardKey: "knight_card",
       spriteKey: "knight_normal"
+    },
+    jkl: {
+      id: "jkl",
+      cost: 225,
+      cdMax: 10.0,
+      cardKey: "jkl_card",
+      spriteKey: "jkl_normal"
     }
   };
 
@@ -108,7 +115,7 @@
     },
     "1-3": {
       id: "1-3",
-      nextId: null,
+      nextId: "1-4",
       bgKey: "bg_day_full",
       activeRows: [0, 1, 2, 3, 4],
       startTrophies: 125,
@@ -144,6 +151,44 @@
         { t: 122.5, type: "morde", row: 4 },
         { t: 124.5, type: "normal", row: 3 },
         { t: 126.5, type: "normal", row: 1 }
+      ]
+    },
+    "1-4": {
+      id: "1-4",
+      nextId: null,
+      bgKey: "bg_day_full",
+      activeRows: [0, 1, 2, 3, 4],
+      startTrophies: 150,
+      deck: ["uzi", "bin", "knight", "jkl"],
+      daveLines: [
+        "兄弟们！第四关终极重装BOSS【TheShy 塞恩】杀到前院了！他拥有普通姜丝 5 倍的恐怖血量，倒下后仅需 1 秒就能浴血复活成满血普通姜丝血量、双倍移速攻速的狂暴战神！",
+        "好在咱们的【哥哥 JackeyLove】（225经费）拿麦上场开唱了！哥哥拥有上中下三路超广音域，攻速高达普通选手的 3 倍！",
+        "更绝的是哥哥每次音符命中都有 1% 概率触发【魅惑】，而且上中下三路只要有多路来怪，哥哥就会同时向多路齐发五线谱音符！快放哥哥开演唱会吧！"
+      ],
+      waves: [
+        { t: 8.5, type: "normal", row: 2 },
+        { t: 19.0, type: "normal", row: 1 },
+        { t: 28.0, type: "normal", row: 3 },
+        { t: 37.0, type: "normal", row: 0 },
+        { t: 44.0, type: "sion", row: 2 },
+        { t: 54.0, type: "normal", row: 4 },
+        { t: 61.0, type: "morde", row: 1 },
+        { t: 68.0, type: "normal", row: 3 },
+        { t: 74.0, type: "sion", row: 3 },
+        { t: 81.0, type: "normal", row: 0 },
+        { t: 87.0, type: "morde", row: 4 },
+        { t: 94.0, type: "normal", row: 2 },
+        { t: 100.0, type: "sion", row: 1 },
+        // Grand Stage 1-4 Final Huge Wave!
+        { t: 114.0, type: "flag", row: 2, isHugeWave: true },
+        { t: 115.5, type: "sion", row: 2 },
+        { t: 117.5, type: "morde", row: 0 },
+        { t: 119.5, type: "normal", row: 3 },
+        { t: 121.5, type: "sion", row: 4 },
+        { t: 123.5, type: "normal", row: 1 },
+        { t: 125.5, type: "morde", row: 3 },
+        { t: 127.5, type: "normal", row: 0 },
+        { t: 129.5, type: "normal", row: 4 }
       ]
     }
   };
@@ -354,6 +399,39 @@
     if (bgmEl && !bgmEl.paused) fadeBgmTo(0, 280, true);
   }
 
+  // ==================== 主页《Uptown Funk》背景视频联动与音量同步 ====================
+  const titleBgVideo = document.getElementById("title-bg-video");
+  function syncTitleVideoAudio() {
+    if (!titleBgVideo) return;
+    const vol = effectiveBgmVolume();
+    titleBgVideo.volume = vol;
+    titleBgVideo.muted = vol <= 0.001;
+  }
+  function startTitleVideo() {
+    if (!titleBgVideo) return;
+    syncTitleVideoAudio();
+    const p = titleBgVideo.play();
+    if (p && p.catch) {
+      p.catch(() => {
+        // Fallback if browser blocks unmuted autoplay before first gesture
+        titleBgVideo.muted = true;
+        titleBgVideo.play().catch(() => {});
+      });
+    }
+  }
+  function stopTitleVideo() {
+    if (titleBgVideo && !titleBgVideo.paused) {
+      titleBgVideo.pause();
+    }
+  }
+  // Unmute title video automatically on first pointer interaction if browser initially muted it
+  document.addEventListener("pointerdown", () => {
+    if (state && state.phase === "title" && titleBgVideo) {
+      syncTitleVideoAudio();
+      if (titleBgVideo.paused) titleBgVideo.play().catch(() => {});
+    }
+  }, { once: true });
+
   function applyLiveAudioVolumes() {
     const sfxMult = effectiveSfxMultiplier();
     if (sfxMasterGain && audioCtx) {
@@ -364,6 +442,8 @@
         a.volume = Math.max(0, Math.min(1, (a._baseVol || 0.88) * sfxMult));
       } catch (_) {}
     });
+
+    syncTitleVideoAudio();
 
     const bgmTarget = effectiveBgmVolume();
     const el = getBgm();
@@ -407,20 +487,22 @@
     osc.stop(t0 + dur + 0.02);
   }
 
-  function playNoise(dur, vol = 0.12, filterFreq = 1000) {
+  function playNoise(dur, vol = 0.12, filterFreq = 1000, filterType = "bandpass", q = 1.2, delay = 0) {
     if (!audioCtx || effectiveSfxMultiplier() <= 0.001) return;
-    const len = Math.floor(audioCtx.sampleRate * dur);
+    const len = Math.max(64, Math.floor(audioCtx.sampleRate * dur));
     const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
     const d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     const src = audioCtx.createBufferSource();
     src.buffer = buf;
     const filter = audioCtx.createBiquadFilter();
-    filter.type = "bandpass";
+    filter.type = filterType;
     filter.frequency.value = filterFreq;
+    filter.Q.value = q;
     const gain = audioCtx.createGain();
-    const t0 = audioCtx.currentTime;
-    gain.gain.setValueAtTime(vol, t0);
+    const t0 = audioCtx.currentTime + delay;
+    gain.gain.setValueAtTime(0.001, t0);
+    gain.gain.linearRampToValueAtTime(vol, t0 + 0.006);
     gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
     src.connect(filter);
     filter.connect(gain);
@@ -428,104 +510,191 @@
     src.start(t0);
   }
 
+  function jitterPitch(base, pct = 0.07) {
+    return base * (1 + (Math.random() * 2 - 1) * pct);
+  }
+
   const SFX = {
     hexClick() {
       ensureAudio();
-      playTone(620, "sine", 0.07, 0.1, 880, 0);
-      playTone(1240, "triangle", 0.09, 0.06, null, 0.02);
+      playTone(680, "sine", 0.06, 0.09, 980, 0);
+      playTone(1360, "triangle", 0.08, 0.055, 1620, 0.015);
+      playNoise(0.025, 0.045, 3200, "highpass", 1.0, 0);
     },
     daveTalk() {
       ensureAudio();
-      [250, 340, 290, 410].forEach((n, i) => {
-        const f = n * (0.92 + Math.random() * 0.18);
-        playTone(f, "triangle", 0.08, 0.09, f * 1.15, i * 0.07);
+      [260, 345, 295, 420].forEach((n, i) => {
+        const f = jitterPitch(n, 0.09);
+        playTone(f, "triangle", 0.075, 0.085, f * 1.14, i * 0.065);
+        playTone(f * 2, "sine", 0.05, 0.03, null, i * 0.065);
       });
     },
     readyTick(high) {
       ensureAudio();
-      playTone(high ? 587.3 : 392.0, "triangle", high ? 0.32 : 0.18, 0.15);
-      if (high) playTone(880.0, "sine", 0.35, 0.1, null, 0.03);
+      playTone(high ? 587.33 : 392.0, "triangle", high ? 0.36 : 0.18, 0.14);
+      playTone(high ? 880.0 : 587.33, "sine", high ? 0.34 : 0.14, 0.09, null, 0.02);
+      if (high) playTone(1174.66, "sine", 0.38, 0.07, null, 0.045);
     },
     collectTrophy() {
       ensureAudio();
-      playTone(659.2, "sine", 0.13, 0.14, null, 0);
-      playTone(987.8, "sine", 0.22, 0.15, null, 0.055);
+      const base = jitterPitch(659.25, 0.03);
+      playTone(base, "sine", 0.14, 0.13, base * 1.02, 0);
+      playTone(base * 1.5, "sine", 0.24, 0.14, null, 0.048);
+      playTone(base * 2.0, "triangle", 0.20, 0.06, null, 0.075);
     },
     spawnSunCup() {
       ensureAudio();
-      playTone(523.25, "sine", 0.12, 0.09, 783.99, 0);
+      playTone(523.25, "sine", 0.13, 0.09, 783.99, 0);
+      playTone(1046.5, "triangle", 0.16, 0.05, 1318.5, 0.035);
     },
     plant() {
       ensureAudio();
-      playNoise(0.09, 0.14, 520);
-      playTone(170, "sine", 0.1, 0.18, 95, 0);
+      // Earthy turf thud + crisp leaf rustle
+      playTone(jitterPitch(155, 0.08), "sine", 0.11, 0.20, 58, 0);
+      playNoise(0.085, 0.14, 480, "lowpass", 1.0, 0);
+      playNoise(0.07, 0.07, 1900, "bandpass", 1.8, 0.02);
     },
     shootBaby() {
       ensureAudio();
-      playTone(460, "sine", 0.11, 0.09, 640, 0);
+      // PopCap organic pop-thwip launch
+      const f = jitterPitch(440, 0.08);
+      playTone(f, "sine", 0.095, 0.10, f * 1.48, 0);
+      playTone(f * 0.5, "triangle", 0.06, 0.06, f * 0.35, 0);
+      playNoise(0.045, 0.055, 1600, "bandpass", 1.5, 0);
     },
     smokeShroud() {
       ensureAudio();
-      playNoise(0.24, 0.13, 820);
+      playNoise(0.28, 0.14, 760, "bandpass", 0.8, 0);
+      playNoise(0.18, 0.08, 2200, "highpass", 0.9, 0.03);
     },
     stealthSlash() {
       ensureAudio();
-      playNoise(0.13, 0.18, 2600);
-      playTone(1180, "sawtooth", 0.15, 0.12, 360, 0);
+      // Razor metallic katana draw + wind slice
+      playNoise(0.15, 0.19, 2900, "bandpass", 1.6, 0);
+      playTone(1480, "sawtooth", 0.14, 0.10, 420, 0);
+      playTone(2240, "sine", 0.12, 0.07, 920, 0.012);
     },
     mordeSmash() {
       ensureAudio();
-      playNoise(0.18, 0.24, 680);
-      playTone(135, "sawtooth", 0.26, 0.22, 42, 0);
-      playTone(320, "triangle", 0.12, 0.12, 110, 0.01);
+      // Colossal iron Nightfall mace impact + metallic ring
+      playTone(125, "sine", 0.28, 0.28, 34, 0);
+      playTone(148, "sawtooth", 0.24, 0.18, 44, 0);
+      playNoise(0.20, 0.24, 620, "lowpass", 1.1, 0);
+      playTone(760, "triangle", 0.14, 0.07, 420, 0.01);
     },
     stanceSwitch(toBoxer) {
       ensureAudio();
       if (toBoxer) {
-        playTone(440, "triangle", 0.09, 0.14, 660, 0);
-        playTone(880, "sine", 0.14, 0.12, 1174, 0.05);
+        playTone(440, "triangle", 0.09, 0.13, 660, 0);
+        playTone(880, "sine", 0.15, 0.11, 1174.6, 0.045);
+        playNoise(0.06, 0.06, 2400, "bandpass", 2.0, 0.02);
       } else {
-        playTone(520, "triangle", 0.1, 0.15, 310, 0);
-        playTone(260, "sine", 0.16, 0.16, 196, 0.05);
+        playTone(520, "triangle", 0.10, 0.14, 300, 0);
+        playTone(240, "sine", 0.17, 0.17, 160, 0.04);
+        playTone(1180, "sine", 0.11, 0.06, 860, 0.02);
       }
     },
     armorClang() {
       ensureAudio();
-      playTone(940, "triangle", 0.11, 0.11, 620, 0);
-      playTone(1420, "sine", 0.08, 0.07, 1100, 0.01);
-      playNoise(0.05, 0.08, 2200);
+      // Authentic steel shield / anvil clang with inharmonic metallic partials
+      const base = jitterPitch(920, 0.06);
+      playTone(base, "triangle", 0.14, 0.10, base * 0.88, 0);
+      playTone(base * 1.61, "sine", 0.12, 0.075, base * 1.54, 0.005);
+      playTone(base * 2.54, "sine", 0.09, 0.045, null, 0.008);
+      playNoise(0.04, 0.09, 2800, "highpass", 1.4, 0);
     },
     boxPunch(heavy) {
       ensureAudio();
-      playNoise(heavy ? 0.13 : 0.075, heavy ? 0.22 : 0.14, heavy ? 950 : 1450);
-      playTone(heavy ? 185 : 250, "sawtooth", heavy ? 0.18 : 0.09, heavy ? 0.2 : 0.13, heavy ? 58 : 105, 0);
+      // Meaty boxing glove snap + sub-bass chest thump + heavy air-whoosh
+      const p = jitterPitch(heavy ? 155 : 210, 0.08);
+      playTone(p, "sine", heavy ? 0.22 : 0.11, heavy ? 0.28 : 0.17, heavy ? 40 : 68, 0);
+      playTone(p * 1.2, "triangle", heavy ? 0.16 : 0.08, heavy ? 0.16 : 0.10, heavy ? 52 : 95, 0);
+      playNoise(heavy ? 0.14 : 0.07, heavy ? 0.24 : 0.15, heavy ? 1100 : 1750, "bandpass", 1.1, 0);
+      if (heavy) playNoise(0.06, 0.12, 3400, "highpass", 1.0, 0.01);
+    },
+    singNote(step) {
+      ensureAudio();
+      // Lush crystal-harp / electric-piano concert melody chime
+      const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+      const f = scale[step % scale.length];
+      playTone(f, "sine", 0.22, 0.105, f * 1.008, 0);
+      playTone(f * 2.0, "triangle", 0.15, 0.042, null, 0.012);
+      playTone(f * 3.0, "sine", 0.09, 0.022, null, 0.02);
+    },
+    charmNote() {
+      ensureAudio();
+      [587.33, 739.99, 880.0, 1174.66].forEach((f, i) => {
+        playTone(f, "sine", 0.26, 0.105, f * 1.02, i * 0.038);
+      });
+    },
+    charmConvert() {
+      ensureAudio();
+      // Sparkling major-9th harp glissando!
+      [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => {
+        playTone(f, "sine", 0.30, 0.11, null, i * 0.036);
+        playTone(f * 2, "triangle", 0.18, 0.035, null, i * 0.036 + 0.01);
+      });
+    },
+    sionAxe() {
+      ensureAudio();
+      // Seismic colossal battleaxe ground cleave
+      playTone(96, "sine", 0.34, 0.30, 28, 0);
+      playTone(124, "sawtooth", 0.28, 0.20, 36, 0);
+      playNoise(0.24, 0.26, 480, "lowpass", 1.0, 0);
+      playNoise(0.10, 0.12, 2200, "bandpass", 1.8, 0.01);
+    },
+    sionReviveStart() {
+      ensureAudio();
+      // Rising necrotic furnace ignition rumble (1.0s tension!)
+      playTone(74, "sawtooth", 0.72, 0.20, 148, 0);
+      playTone(110, "sine", 0.72, 0.16, 220, 0.05);
+      playNoise(0.65, 0.18, 520, "bandpass", 0.9, 0);
+    },
+    sionReviveBurst() {
+      ensureAudio();
+      // Explosive crimson berserk roar shockwave!
+      playTone(88, "sine", 0.42, 0.30, 34, 0);
+      playTone(132, "sawtooth", 0.38, 0.24, 240, 0);
+      playTone(264, "triangle", 0.26, 0.15, 110, 0.06);
+      playNoise(0.32, 0.28, 860, "bandpass", 0.85, 0);
     },
     splat(heavy) {
       ensureAudio();
-      playNoise(heavy ? 0.12 : 0.065, heavy ? 0.18 : 0.11, heavy ? 1400 : 900);
-      playTone(heavy ? 210 : 165, "triangle", 0.08, 0.12, 85, 0);
+      // Organic juicy PopCap impact pop + low thud with pitch variation
+      const f = jitterPitch(heavy ? 195 : 155, 0.10);
+      playTone(f, "sine", heavy ? 0.11 : 0.075, heavy ? 0.17 : 0.11, f * 0.45, 0);
+      playNoise(heavy ? 0.11 : 0.06, heavy ? 0.18 : 0.11, jitterPitch(heavy ? 1550 : 1050, 0.12), "bandpass", 1.3, 0);
     },
     limbPop() {
       ensureAudio();
-      playTone(240, "sine", 0.09, 0.14, 110, 0);
+      playTone(jitterPitch(250, 0.08), "sine", 0.09, 0.14, 105, 0);
+      playNoise(0.05, 0.08, 1200, "bandpass", 1.5, 0);
     },
     chomp() {
       ensureAudio();
-      playNoise(0.075, 0.12, 580);
-      playTone(130, "square", 0.06, 0.06, 85, 0);
+      playNoise(0.07, 0.12, jitterPitch(620, 0.12), "bandpass", 1.4, 0);
+      playTone(jitterPitch(125, 0.10), "triangle", 0.065, 0.08, 72, 0);
     },
     hugeWave() {
       ensureAudio();
-      playTone(196, "sawtooth", 0.5, 0.14, 174.6, 0);
-      playTone(146.8, "sawtooth", 0.7, 0.16, 130.8, 0.52);
+      playTone(196, "sawtooth", 0.52, 0.14, 174.6, 0);
+      playTone(98, "sine", 0.55, 0.18, 87.3, 0);
+      playTone(146.8, "sawtooth", 0.72, 0.16, 130.8, 0.50);
+      playTone(73.4, "sine", 0.75, 0.20, 65.4, 0.50);
     },
     win() {
       ensureAudio();
-      [523.2, 659.2, 784.0, 1046.5].forEach((f, i) => playTone(f, "triangle", 0.3, 0.16, null, i * 0.12));
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        playTone(f, "triangle", 0.34, 0.15, null, i * 0.11);
+        playTone(f * 2, "sine", 0.26, 0.06, null, i * 0.11 + 0.02);
+      });
     },
     lose() {
       ensureAudio();
-      [293.6, 277.2, 261.6, 220.0].forEach((f, i) => playTone(f, "sawtooth", 0.36, 0.14, f * 0.9, i * 0.26));
+      [293.66, 277.18, 261.63, 220.0].forEach((f, i) => {
+        playTone(f, "sawtooth", 0.38, 0.13, f * 0.9, i * 0.25);
+        playTone(f * 0.5, "sine", 0.40, 0.12, f * 0.45, i * 0.25);
+      });
     }
   };
 
@@ -538,15 +707,15 @@
   const TROPHY_WELL_CENTER = { x: 76, y: 54 };
 
   let state = {
-    levelId: "1-3", // Default to new Level 1-3 selected!
+    levelId: "1-4", // Default to new Level 1-4 selected!
     phase: "title", // title | intro | readyset | playing | paused | won | lost
     introIdx: 0,
     readyTimer: 0,
     readyStep: 0,
     time: 0,
-    trophies: 125,
-    selectedTool: null, // 'uzi' | 'bin' | 'knight' | 'shovel' | null
-    cardCooldowns: { uzi: 0, bin: 0, knight: 0 },
+    trophies: 150,
+    selectedTool: null, // 'uzi' | 'bin' | 'knight' | 'jkl' | 'shovel' | null
+    cardCooldowns: { uzi: 0, bin: 0, knight: 0, jkl: 0 },
     skyDropTimer: 3.5,
     hoverCell: null,
     mouseX: 0,
@@ -606,7 +775,7 @@
     state.time = 0;
     state.trophies = lvl.startTrophies;
     state.selectedTool = null;
-    state.cardCooldowns = { uzi: 0, bin: 0, knight: 0 };
+    state.cardCooldowns = { uzi: 0, bin: 0, knight: 0, jkl: 0 };
     state.skyDropTimer = 3.2;
     state.shakeTime = 0;
     state.plants = [];
@@ -639,6 +808,7 @@
 
   function startIntro() {
     SFX.hexClick();
+    stopTitleVideo();
     const lvl = currentLevel();
     startOverlay.classList.remove("active");
     endOverlay.classList.remove("active");
@@ -671,7 +841,9 @@
     syncLevelPills();
     state.phase = "title";
     startOverlay.classList.add("active");
+    startTitleVideo();
   }
+  startTitleVideo();
 
   daveLayer.addEventListener("click", () => {
     if (state.phase !== "intro") return;
@@ -988,22 +1160,55 @@
   }
 
   function spawnSplat(x, y, color, count = 8, size = 4.5) {
-    for (let i = 0; i < count; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const spd = 40 + Math.random() * 110;
+    // Artisan hand-crafted impact: directional tapered sparks + inked hit pop + organic droplets!
+    const sparkCount = Math.max(3, Math.round(count * 0.65));
+    for (let i = 0; i < sparkCount; i++) {
+      const ang = (i / sparkCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
+      const spd = 125 + Math.random() * 195;
       state.particles.push({
-        kind: "dot",
+        kind: "spark",
         x,
         y,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 35,
-        gravity: 360,
-        r: size * (0.6 + Math.random() * 0.65),
+        vy: Math.sin(ang) * spd - 24,
+        drag: 0.89,
+        gravity: 240,
+        r: Math.max(2.2, size * 0.62),
+        len: 10 + Math.random() * 12,
         color,
-        life: 0.28 + Math.random() * 0.16,
-        maxLife: 0.44
+        life: 0.19 + Math.random() * 0.11,
+        maxLife: 0.30
       });
     }
+    for (let i = 0; i < Math.max(2, Math.floor(count * 0.45)); i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 45 + Math.random() * 95;
+      state.particles.push({
+        kind: "droplet",
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 42,
+        gravity: 440,
+        r: size * (0.55 + Math.random() * 0.5),
+        color,
+        life: 0.26 + Math.random() * 0.14,
+        maxLife: 0.40
+      });
+    }
+    // Crisp inked comic hit-pop flash at impact origin!
+    state.particles.push({
+      kind: "hit_pop",
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      r: size * 3.1,
+      rot: Math.random() * Math.PI,
+      color,
+      life: 0.14,
+      maxLife: 0.14
+    });
   }
 
   function spawnShockwaveRing(x, y, color = "rgba(16, 235, 160, 0.85)") {
@@ -1083,11 +1288,12 @@
     const cellEnd = getCellRect(row, COLS - 1);
     const isFlag = type === "flag";
     const isMorde = type === "morde";
+    const isSion = type === "sion";
     state.firstZombieSpawned = true;
     const rateJitter = 0.93 + Math.random() * 0.14;
 
-    // Stats: Normal = 200 HP, IG Flag = 220 HP, TheShy Mordekaiser = 600 HP (3x Normal Zombie!)
-    const hp = isMorde ? 600 : isFlag ? 220 : 200;
+    // Stats: Normal = 200 HP, IG Flag = 220 HP, TheShy Mordekaiser = 600 HP (3x), TheShy Sion = 1000 HP (5x!)
+    const hp = isSion ? 1000 : isMorde ? 600 : isFlag ? 220 : 200;
 
     state.zombies.push({
       type,
@@ -1096,8 +1302,9 @@
       footY: cellEnd.footY + (Math.random() * 6 - 3),
       hp,
       maxHp: hp,
-      cycleRate: (isMorde ? 1.48 : isFlag ? 1.62 : 1.50) * rateJitter,
-      strideScale: isMorde ? 0.85 : isFlag ? 0.62 : 0.48,
+      // Phase 1 Sion moves at 80% of Normal Zombie speed (1.50 * 0.80 = 1.20)
+      cycleRate: (isSion ? 1.20 : isMorde ? 1.48 : isFlag ? 1.62 : 1.50) * rateJitter,
+      strideScale: isSion ? 0.78 : isMorde ? 0.85 : isFlag ? 0.62 : 0.48,
       leanBias: (Math.random() - 0.5) * 2.5,
       uPhase: Math.random() * Math.PI * 2,
       walkPhase: 0,
@@ -1108,6 +1315,15 @@
       smashDealtInCycle: false,
       isBiting: false,
 
+      // TheShy Sion Passive Resurrection ("死亡荣耀": 3.0s revive -> 100 HP (5 hits), 2x speed, 2x atk speed!)
+      reviveState: "alive", // 'alive' | 'reviving' | 'revived'
+      reviveTimer: 0,
+      axeCycle: 0,
+      axeDealtInCycle: false,
+
+      // JackeyLove Charm Status (Hypno-shroom conversion -> fights for plant faction!)
+      charmed: false,
+
       // Mordekaiser E Skill ("断魂一扼" Non-Damaging Pull!)
       eCooldown: 0,
       eState: "none", // 'none' | 'windup' | 'pull'
@@ -1117,6 +1333,7 @@
       ePullDestX: 0,
 
       hitFlash: 0,
+      hitRecoil: 0,
       lostArm: false,
       headless: false,
       headlessTimer: 0,
@@ -1227,7 +1444,9 @@
             ? "成功击退姜丝先锋！下一关将开放三路草坪，Uzi 与 TheShy 铁男即将登场！"
             : lvl.nextId === "1-3"
               ? "三路防线大捷！下一关将五路草坪全开，双形态【钢背兽 Bin】即将参战！"
-              : "成功击溃五路铁男与姜丝大军，完美捍卫了全球总决赛奖杯！";
+              : lvl.nextId === "1-4"
+                ? "五路防线固若金汤！下一关【哥哥 JackeyLove】拿麦登台，迎战会复活的【TheShy 塞恩】！"
+                : "成功击溃五路塞恩、铁男与姜丝大军，完美捍卫了全球总决赛奖杯！";
           if (lvl.nextId) {
             btnNextLevel.classList.remove("hidden");
             btnNextLevel.querySelector(".btn-text").textContent = `前往下一关 (${lvl.nextId})`;
@@ -1337,33 +1556,41 @@
           punchStepTimer: 0,
           punchStepDur: 0.15,
           comboRestTimer: 0,  // ~0.85s buffer after 3 punches!
-          // Pull status
+          // Pull status & elastic pop-in planting spring!
+          jklShots: 0,
+          jklSingGlow: 0,
+          jklTargetRow: row,
           beingPulled: false,
+          spawnPop: 0.38,
           swayPhase: Math.random() * Math.PI * 2
         });
         state.trophies -= heroDef.cost;
         state.cardCooldowns[heroDef.id] = heroDef.cdMax;
         state.selectedTool = null;
         SFX.plant();
-        spawnSplat(cell.cx, cell.footY - 6, "#7cb342", 10, 4);
+        // Hand-crafted PopCap planting soil clods + grass blades!
+        spawnSplat(cell.cx, cell.footY - 4, "#6d4c2f", 7, 4.4);
+        spawnSplat(cell.cx, cell.footY - 8, "#7cb342", 8, 3.6);
       }
     } else {
       state.selectedTool = null;
     }
   });
 
-  // Shared zombie damage & limb/head gib handler (used by projectiles AND Bin's 3-punch boxing combo!)
+  // Shared zombie damage & limb/head gib handler (used by projectiles, Bin punches, AND charmed zombies!)
   function damageZombie(hitZ, dmg, hitX, hitY, isHeavy, colorSplat, knockbackPx = 0) {
+    if (hitZ.type === "sion" && hitZ.reviveState === "reviving") return;
     const wasAboveHalf = hitZ.hp > hitZ.maxHp * 0.5;
     hitZ.hp -= dmg;
-    hitZ.hitFlash = 0.09;
-    if (knockbackPx > 0) {
+    hitZ.hitFlash = 0.095;
+    hitZ.hitRecoil = Math.min(1.0, (hitZ.hitRecoil || 0) + (isHeavy ? 0.95 : 0.55));
+    if (knockbackPx > 0 && !hitZ.charmed) {
       hitZ.x = Math.min(1335, hitZ.x + knockbackPx);
     }
 
     spawnSplat(hitX, hitY, colorSplat, isHeavy ? 14 : 7, isHeavy ? 5.5 : 4);
 
-    if (wasAboveHalf && hitZ.hp <= hitZ.maxHp * 0.5 && hitZ.hp > 0 && !hitZ.lostArm && hitZ.type !== "morde") {
+    if (wasAboveHalf && hitZ.hp <= hitZ.maxHp * 0.5 && hitZ.hp > 0 && !hitZ.lostArm && hitZ.type !== "morde" && hitZ.type !== "sion") {
       hitZ.lostArm = true;
       const isFl = hitZ.type === "flag";
       spawnGib(
@@ -1376,6 +1603,19 @@
       );
     }
 
+    // TheShy Sion Phase 1 -> 1.0s Fast Explosive Resurrection ("死亡荣耀")!
+    if (hitZ.type === "sion" && hitZ.reviveState === "alive" && hitZ.hp <= 0) {
+      hitZ.hp = 1;
+      hitZ.reviveState = "reviving";
+      hitZ.reviveTimer = 1.0;
+      hitZ.isBiting = false;
+      hitZ.biteBlend = 0;
+      SFX.sionReviveStart();
+      spawnShockwaveRing(hitZ.x, hitZ.footY - 6, "rgba(255, 58, 58, 0.92)");
+      spawnSmokeCloud(hitZ.x, hitZ.footY - 56, 16, "rgba(210, 28, 28, 0.72)");
+      return;
+    }
+
     if (hitZ.hp <= 0 && !hitZ.headless) {
       if (hitZ.eTargetPlant) {
         hitZ.eTargetPlant.beingPulled = false;
@@ -1384,18 +1624,21 @@
       hitZ.eState = "none";
       hitZ.headless = true;
       hitZ.headlessTimer = 0.74;
+      const gibKey = hitZ.type === "sion" ? "sn_head_gib" : hitZ.type === "morde" ? "mk_helmet_head" : "zombie_head";
       spawnGib(
-        hitZ.type === "morde" ? "mk_helmet_head" : "zombie_head",
+        gibKey,
         hitZ.x - 10,
-        hitZ.footY - (hitZ.type === "morde" ? 124 : 96),
+        hitZ.footY - (hitZ.type === "morde" || hitZ.type === "sion" ? 124 : 96),
         hitZ.footY,
         true,
-        hitZ.type === "morde" ? 0.92 : 0.78
+        hitZ.type === "sion" ? 0.95 : hitZ.type === "morde" ? 0.92 : 0.78
       );
       if (hitZ.type === "morde") {
         spawnSmokeCloud(hitZ.x, hitZ.footY - 70, 14, "rgba(24, 230, 155, 0.65)");
+      } else if (hitZ.type === "sion") {
+        spawnSmokeCloud(hitZ.x, hitZ.footY - 70, 16, "rgba(255, 65, 65, 0.72)");
       }
-      maybeSpawnVictoryCup(hitZ.x, hitZ.footY);
+      if (!hitZ.charmed) maybeSpawnVictoryCup(hitZ.x, hitZ.footY);
     }
   }
 
@@ -1488,16 +1731,37 @@
       const tr = state.fallingTrophies[i];
       tr.phase += dt * 3.2;
       if (tr.collected) {
-        const dx = TROPHY_WELL_CENTER.x - tr.x;
-        const dy = TROPHY_WELL_CENTER.y - tr.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < 24) {
+        if (tr.collectT === undefined) {
+          tr.collectT = 0;
+          tr.startX = tr.x;
+          tr.startY = tr.y;
+          tr.ctrlX = (tr.x + TROPHY_WELL_CENTER.x) * 0.5 + (tr.x > 500 ? -60 : 40);
+          tr.ctrlY = Math.min(tr.y, TROPHY_WELL_CENTER.y) - 95;
+        }
+        tr.collectT += dt / 0.42;
+        if (tr.collectT >= 1) {
           state.trophies += tr.value;
+          spawnSplat(TROPHY_WELL_CENTER.x, TROPHY_WELL_CENTER.y, "#ffe082", 6, 3.0);
           state.fallingTrophies.splice(i, 1);
           continue;
         }
-        tr.x += (dx / dist) * 880 * dt;
-        tr.y += (dy / dist) * 880 * dt;
+        const u = 1 - Math.pow(1 - tr.collectT, 2.4);
+        const inv = 1 - u;
+        tr.x = inv * inv * tr.startX + 2 * inv * u * tr.ctrlX + u * u * TROPHY_WELL_CENTER.x;
+        tr.y = inv * inv * tr.startY + 2 * inv * u * tr.ctrlY + u * u * TROPHY_WELL_CENTER.y;
+        if (Math.random() < 0.45) {
+          state.particles.push({
+            kind: "dot",
+            x: tr.x + (Math.random() * 10 - 5),
+            y: tr.y - 12 + (Math.random() * 10 - 5),
+            vx: (Math.random() - 0.5) * 20,
+            vy: (Math.random() - 0.5) * 20,
+            r: 2.6,
+            color: "#ffe082",
+            life: 0.22,
+            maxLife: 0.22
+          });
+        }
       } else {
         if (tr.gravity) {
           tr.x += tr.vx * dt;
@@ -1552,6 +1816,7 @@
       if (p.stealthStrikeAnim > 0) p.stealthStrikeAnim = Math.max(0, p.stealthStrikeAnim - dt);
       if (p.sunProducePop > 0) p.sunProducePop = Math.max(0, p.sunProducePop - dt);
       if (p.armorBlockFlash > 0) p.armorBlockFlash = Math.max(0, p.armorBlockFlash - dt);
+      if (p.spawnPop > 0) p.spawnPop = Math.max(0, p.spawnPop - dt);
 
       // Smooth 180-degree spin-flip transition when clicking Bin to switch stances!
       if (p.flipTimer > 0) {
@@ -1607,10 +1872,10 @@
           continue;
         }
 
-        // Find closest zombie ahead in Bonk-Choy 1-tile melee boxing range (~115px ahead)
+        // Find closest enemy zombie ahead in Bonk-Choy 1-tile melee boxing range (~115px ahead)
         let boxTarget = null;
         for (const z of state.zombies) {
-          if (z.row === p.row && !z.headless && !z.knockedOut && z.x >= p.x - 22 && z.x - p.x <= 115) {
+          if (z.row === p.row && !z.charmed && !z.headless && !z.knockedOut && z.reviveState !== "reviving" && z.x >= p.x - 22 && z.x - p.x <= 115) {
             if (!boxTarget || z.x < boxTarget.x) boxTarget = z;
           }
         }
@@ -1684,11 +1949,101 @@
         continue;
       }
 
+      // ==================== 哥哥 JACKEYLOVE (SAKIKO 3-LANE SIMULTANEOUS SYMPHONY + 1% CHARM!) ====================
+      if (p.kind === "jkl") {
+        if (p.jklSingGlow > 0) p.jklSingGlow = Math.max(0, p.jklSingGlow - dt);
+        if (p.beingPulled) continue;
+
+        // Scan ALL 3 rows (row - 1, row, row + 1) independently so if 2 or 3 lanes have zombies, he attacks ALL of them simultaneously!
+        const laneTargets = [];
+        for (let r = Math.max(0, p.row - 1); r <= Math.min(ROWS - 1, p.row + 1); r++) {
+          let bestZ = null;
+          for (const z of state.zombies) {
+            if (
+              z.row === r &&
+              !z.charmed &&
+              !z.headless &&
+              !z.knockedOut &&
+              z.reviveState !== "reviving" &&
+              z.x >= p.x - 24 &&
+              z.x < 1345
+            ) {
+              if (!bestZ || z.x < bestZ.x) bestZ = z;
+            }
+          }
+          if (bestZ) laneTargets.push(bestZ);
+        }
+
+        p.shootTimer -= dt;
+        if (laneTargets.length > 0 && p.shootTimer <= 0) {
+          // 3x normal plant attack speed (0.48s per musical beat!)
+          p.shootTimer = 0.48;
+          p.attackAnim = 0.28;
+          p.jklSingGlow = 0.36;
+          p.jklShots = ((p.jklShots || 0) + 1) % 4;
+          p.jklTargetRow = laneTargets[0].row;
+          SFX.singNote(p.jklShots);
+
+          const startX = p.x + 22;
+          const startY = p.footY - 82;
+
+          // Launch simultaneous silky Bezier musical streams to EVERY occupied lane (1, 2, or 3 lanes at once!)
+          laneTargets.forEach((tz, idx) => {
+            const endX = tz.x;
+            const endY = tz.footY - 56;
+            const dist = Math.hypot(endX - startX, endY - startY);
+            const dur = Math.max(0.24, Math.min(0.68, dist / 620));
+            const laneDiff = tz.row - p.row;
+            // Graceful Sakiko musical arc: upper lane sweeps high, lower lane sweeps low, mid alternates smoothly!
+            const arcBias =
+              laneDiff < 0
+                ? -54
+                : laneDiff > 0
+                  ? 48
+                  : (p.jklShots % 2 === 0 ? -36 : 30);
+
+            state.projectiles.push({
+              kind: "note",
+              row: tz.row,
+              targetZ: tz,
+              x: startX,
+              y: startY,
+              startX,
+              startY,
+              endX,
+              endY,
+              arcBias,
+              bezT: 0,
+              bezDur: dur,
+              damage: PEA_DAMAGE,
+              phase: Math.random() * Math.PI * 2 + idx * 1.4,
+              glyph: (p.jklShots + idx) % 2 === 0 ? "♫" : "♪",
+              trail: [{ x: startX, y: startY }]
+            });
+          });
+
+          // Sparkling mini cobalt-white note rising from the microphone!
+          state.particles.push({
+            kind: "note_glyph",
+            glyph: p.jklShots % 2 === 0 ? "♫" : "♪",
+            x: startX + 2,
+            y: startY - 6,
+            vx: 36 + Math.random() * 24,
+            vy: -42 - Math.random() * 22,
+            r: 13,
+            color: "#b8dcff",
+            life: 0.44,
+            maxLife: 0.44
+          });
+        }
+        continue;
+      }
+
       // knight combat logic
       if (p.beingPulled) continue;
 
       const hasTarget = state.zombies.some(
-        (z) => z.row === p.row && !z.headless && !z.knockedOut && z.x > p.x - 10 && z.x < 1345
+        (z) => z.row === p.row && !z.charmed && !z.headless && !z.knockedOut && z.reviveState !== "reviving" && z.x > p.x - 10 && z.x < 1345
       );
 
       p.shootTimer -= dt;
@@ -1759,35 +2114,180 @@
     // Projectiles
     for (let i = state.projectiles.length - 1; i >= 0; i--) {
       const pr = state.projectiles[i];
-      pr.x += pr.vx * dt;
-      if (pr.kind === "baby") pr.phase += dt * 9;
-      else pr.rot += dt * 18;
+      const isNote = pr.kind === "note" || pr.kind === "charm_note";
+
+      if (isNote) {
+        // Silky-smooth Sakiko Parametric Quadratic Bezier Flight!
+        if (pr.targetZ && !pr.targetZ.headless && !pr.targetZ.knockedOut && !pr.targetZ.charmed && pr.targetZ.reviveState !== "reviving") {
+          pr.endX = pr.targetZ.x;
+          pr.endY = pr.targetZ.footY - 56;
+          pr.row = pr.targetZ.row;
+        }
+        const prevT = pr.bezT || 0;
+        pr.bezT = Math.min(1.02, prevT + dt / (pr.bezDur || 0.42));
+        pr.phase += dt * 11;
+
+        const ctrlX = pr.startX + (pr.endX - pr.startX) * 0.44;
+        const ctrlY = (pr.startY + pr.endY) * 0.5 + (pr.arcBias || 0);
+
+        const sampleBez = (rawT) => {
+          const tc = Math.max(0, Math.min(1, rawT));
+          // Smooth silky acceleration curve (zero jerk, effortless glide!)
+          const u = tc * tc * (2.0 - tc);
+          const inv = 1 - u;
+          return {
+            x: inv * inv * pr.startX + 2 * inv * u * ctrlX + u * u * pr.endX,
+            y: inv * inv * pr.startY + 2 * inv * u * ctrlY + u * u * pr.endY
+          };
+        };
+
+        // Populate dense sub-step trail points so the 5-line musical staff ribbon is 100% buttery-smooth!
+        if (!pr.trail) pr.trail = [];
+        const midPt = sampleBez((prevT + pr.bezT) * 0.5);
+        const curPt = sampleBez(pr.bezT);
+        pr.trail.push(midPt, curPt);
+        while (pr.trail.length > 26) pr.trail.shift();
+        pr.x = curPt.x;
+        pr.y = curPt.y;
+
+        // Delicate Sakiko cobalt-white crystal sparkle dust along ribbon
+        if (Math.random() < 0.42) {
+          state.particles.push({
+            kind: "dot",
+            x: pr.x + (Math.random() * 10 - 5),
+            y: pr.y + (Math.random() * 14 - 7),
+            vx: -28 + Math.random() * 14,
+            vy: (Math.random() - 0.5) * 22,
+            r: 2.1,
+            color: Math.random() < 0.5 ? "#d8ecff" : "#7597ff",
+            life: 0.24,
+            maxLife: 0.24
+          });
+        }
+      } else {
+        pr.x += pr.vx * dt;
+        if (pr.kind === "baby") pr.phase += dt * 9;
+        else pr.rot += dt * 18;
+      }
 
       let hitZ = null;
-      for (const z of state.zombies) {
-        const hitRad = z.type === "morde" ? 48 : 42;
-        if (z.row === pr.row && !z.headless && !z.knockedOut && Math.abs(pr.x - z.x) < hitRad) {
-          if (!hitZ || z.x < hitZ.x) hitZ = z;
+      if (isNote) {
+        // Hit when Bezier reaches target (bezT >= 0.96) OR passes directly through an enemy zombie on its row
+        if (pr.bezT >= 0.96 && pr.targetZ && !pr.targetZ.charmed && !pr.targetZ.headless && !pr.targetZ.knockedOut && pr.targetZ.reviveState !== "reviving") {
+          hitZ = pr.targetZ;
+        } else if (pr.bezT >= 0.35) {
+          for (const z of state.zombies) {
+            if (z.charmed || z.headless || z.knockedOut || z.reviveState === "reviving") continue;
+            const hitRad = z.type === "morde" || z.type === "sion" ? 48 : 38;
+            if (z.row === pr.row && Math.abs(pr.x - z.x) < hitRad && Math.abs(pr.y - (z.footY - 54)) < 48) {
+              hitZ = z;
+              break;
+            }
+          }
+        }
+      } else {
+        for (const z of state.zombies) {
+          if (z.charmed || z.headless || z.knockedOut || z.reviveState === "reviving") continue;
+          const hitRad = z.type === "morde" || z.type === "sion" ? 50 : 42;
+          if (z.row === pr.row && Math.abs(pr.x - z.x) < hitRad) {
+            if (!hitZ || z.x < hitZ.x) hitZ = z;
+          }
         }
       }
 
       if (hitZ) {
         const isHeavy = pr.kind === "akali_blade";
-        SFX.splat(isHeavy);
-        damageZombie(
-          hitZ,
-          pr.damage,
-          pr.x,
-          pr.y,
-          isHeavy,
-          isHeavy ? "#26c6da" : "#69f0ae",
-          0
-        );
+        if (isNote) {
+          // 1% chance on each note hit to trigger 魅惑 (Hypno-Charm)!
+          const procCharm =
+            !hitZ.charmed &&
+            !hitZ.headless &&
+            !hitZ.knockedOut &&
+            hitZ.reviveState !== "reviving" &&
+            Math.random() < 0.01;
+
+          // Authentic Arknights Sakiko X-cross diamond sonic slash burst (真音斩)!
+          state.particles.push({
+            kind: "star_flash",
+            x: pr.x,
+            y: pr.y,
+            vx: 0,
+            vy: 0,
+            r: procCharm ? 48 : 36,
+            color: procCharm ? "#ff6ec7" : "#5c85ff",
+            life: 0.26,
+            maxLife: 0.26
+          });
+          // Expanding blue-white sonic ripple ring
+          state.particles.push({
+            kind: "ring",
+            x: pr.x,
+            y: pr.y,
+            vx: 0,
+            vy: 0,
+            r: 8,
+            maxR: procCharm ? 52 : 34,
+            color: procCharm ? "rgba(255, 110, 199, 0.92)" : "rgba(138, 184, 255, 0.85)",
+            life: 0.24,
+            maxLife: 0.24
+          });
+          // Tiny Sakiko dark-cobalt & ice-white crystal shards + delicate floating ♪/♫ notes
+          for (let n = 0; n < (procCharm ? 5 : 2); n++) {
+            state.particles.push({
+              kind: "note_glyph",
+              glyph: procCharm ? (n % 2 === 0 ? "♥" : "♪") : n % 2 === 0 ? "♪" : "♫",
+              x: pr.x + (Math.random() * 20 - 10),
+              y: pr.y + (Math.random() * 14 - 7),
+              vx: (Math.random() - 0.5) * 90,
+              vy: -52 - Math.random() * 44,
+              r: procCharm ? 16 : 13,
+              color: procCharm ? "#ff85d0" : "#e3f2ff",
+              life: 0.52,
+              maxLife: 0.52
+            });
+          }
+
+          damageZombie(
+            hitZ,
+            pr.damage,
+            pr.x,
+            pr.y,
+            procCharm,
+            procCharm ? "#ff80d5" : "#6c8eff",
+            0
+          );
+
+          // 1% Charm Proc: Convert zombie to Plant Faction!
+          if (procCharm && !hitZ.headless && !hitZ.knockedOut && hitZ.reviveState !== "reviving" && !hitZ.charmed) {
+            hitZ.charmed = true;
+            if (hitZ.eTargetPlant) {
+              hitZ.eTargetPlant.beingPulled = false;
+              hitZ.eTargetPlant = null;
+            }
+            hitZ.eState = "none";
+            SFX.charmConvert();
+            spawnShockwaveRing(hitZ.x, hitZ.footY - 38, "rgba(255, 105, 198, 0.95)");
+            maybeSpawnVictoryCup(hitZ.x, hitZ.footY);
+          }
+        } else {
+          SFX.splat(isHeavy);
+          damageZombie(
+            hitZ,
+            pr.damage,
+            pr.x,
+            pr.y,
+            isHeavy,
+            isHeavy ? "#26c6da" : "#69f0ae",
+            0
+          );
+        }
         state.projectiles.splice(i, 1);
         continue;
       }
 
-      if (pr.x > 1420) state.projectiles.splice(i, 1);
+      if ((isNote && pr.bezT >= 1.0) || pr.x > 1420 || pr.y < -40 || pr.y > 780) {
+        state.projectiles.splice(i, 1);
+      }
     }
 
     // Sion Lawnmowers
@@ -1850,6 +2350,7 @@
     for (let i = state.zombies.length - 1; i >= 0; i--) {
       const z = state.zombies[i];
       if (z.hitFlash > 0) z.hitFlash = Math.max(0, z.hitFlash - dt);
+      if (z.hitRecoil > 0) z.hitRecoil = Math.max(0, z.hitRecoil - dt * 5.8);
       if (z.eCooldown > 0) z.eCooldown = Math.max(0, z.eCooldown - dt);
 
       if (z.knockedOut) {
@@ -1866,8 +2367,118 @@
         z.uPhase += dt * 1.1;
         z.walkPhase = z.uPhase + 0.2 * Math.sin(z.uPhase);
         z.biteBlend = Math.max(0, z.biteBlend - dt * 6);
-        z.x -= 5 * dt;
+        z.x += (z.charmed ? 5 : -5) * dt;
         if (z.headlessTimer <= 0) state.zombies.splice(i, 1);
+        continue;
+      }
+
+      // ==================== THESHY SION 1.0s FAST RESURRECTION ("死亡荣耀") ====================
+      if (z.type === "sion" && z.reviveState === "reviving") {
+        z.reviveTimer -= dt;
+        z.biteBlend = 0;
+        if (Math.random() < dt * 34) {
+          state.particles.push({
+            kind: "spark",
+            x: z.x + (Math.random() * 58 - 29),
+            y: z.footY - 8 - Math.random() * 44,
+            vx: (Math.random() - 0.5) * 44,
+            vy: -120 - Math.random() * 110,
+            drag: 0.94,
+            r: 2.8,
+            len: 12,
+            color: Math.random() < 0.6 ? "#ff3b30" : "#ff9500",
+            life: 0.34,
+            maxLife: 0.34
+          });
+        }
+        if (z.reviveTimer <= 0) {
+          // Resurrect into Phase 2: 200 HP (same as Normal Zombie!), 2x move speed, 2x attack speed!
+          z.reviveState = "revived";
+          z.hp = 200;
+          z.maxHp = 200;
+          z.cycleRate = 3.00 * (0.94 + Math.random() * 0.12); // 2x Normal Zombie speed!
+          z.biteTimer = 0.14;
+          SFX.sionReviveBurst();
+          state.shakeMag = Math.max(state.shakeMag, 5.5);
+          state.shakeTime = Math.max(state.shakeTime, 0.24);
+          spawnShockwaveRing(z.x, z.footY - 8, "rgba(255, 52, 52, 0.96)");
+          spawnSmokeCloud(z.x, z.footY - 62, 18, "rgba(255, 58, 48, 0.78)");
+        }
+        continue;
+      }
+
+      // ==================== CHARMED ZOMBIE ALLY AI (投靠植物阵营 -> 向右反杀僵尸!) ====================
+      if (z.charmed) {
+        if (Math.random() < dt * 2.4) {
+          state.particles.push({
+            kind: "note_glyph",
+            glyph: "♥",
+            x: z.x + (Math.random() * 28 - 14),
+            y: z.footY - 92,
+            vx: (Math.random() - 0.5) * 18,
+            vy: -32 - Math.random() * 18,
+            r: 12,
+            color: "#ff77c8",
+            life: 0.65,
+            maxLife: 0.65
+          });
+        }
+        const allyRange = z.type === "morde" || z.type === "sion" ? 64 : 46;
+        const enemyTarget = state.zombies.find(
+          (ez) =>
+            ez !== z &&
+            !ez.charmed &&
+            !ez.headless &&
+            !ez.knockedOut &&
+            ez.reviveState !== "reviving" &&
+            ez.row === z.row &&
+            ez.x >= z.x - 16 &&
+            ez.x - z.x <= allyRange
+        );
+        z.biteBlend += ((enemyTarget ? 1 : 0) - z.biteBlend) * Math.min(1, dt * 11.0);
+
+        if (enemyTarget) {
+          z.isBiting = true;
+          if (z.type === "morde") {
+            const prevCyc = z.smashCycle;
+            z.smashCycle += dt * 1.18;
+            if (z.smashCycle >= 1.0) { z.smashCycle -= 1.0; z.smashDealtInCycle = false; }
+            if (!z.smashDealtInCycle && z.smashCycle >= 0.56 && prevCyc < 0.56) {
+              z.smashDealtInCycle = true;
+              SFX.mordeSmash();
+              damageZombie(enemyTarget, NORMAL_ZOMBIE_BITE * 2, enemyTarget.x, enemyTarget.footY - 48, true, "#ff80d5", 0);
+            }
+          } else if (z.type === "sion" && z.reviveState === "alive") {
+            const prevAx = z.axeCycle;
+            z.axeCycle += dt / 1.68;
+            if (z.axeCycle >= 1.0) { z.axeCycle -= 1.0; z.axeDealtInCycle = false; }
+            if (!z.axeDealtInCycle && z.axeCycle >= 0.58 && prevAx < 0.58) {
+              z.axeDealtInCycle = true;
+              SFX.sionAxe();
+              damageZombie(enemyTarget, NORMAL_ZOMBIE_BITE * 2, enemyTarget.x, enemyTarget.footY - 52, true, "#ff80d5", 0);
+            }
+          } else {
+            const atkInterval = z.type === "sion" && z.reviveState === "revived" ? 0.28 : 0.56;
+            z.chompPhase += dt * (z.type === "sion" ? 20.0 : 11.2);
+            z.biteTimer -= dt;
+            if (z.biteTimer <= 0) {
+              z.biteTimer = atkInterval;
+              SFX.chomp();
+              damageZombie(enemyTarget, NORMAL_ZOMBIE_BITE, enemyTarget.x, enemyTarget.footY - 48, false, "#ff80d5", 0);
+            }
+          }
+        } else {
+          z.isBiting = false;
+          const prevP = z.uPhase + 0.22 * Math.sin(z.uPhase) + 0.08 * Math.sin(2 * z.uPhase - 0.6);
+          z.uPhase += dt * z.cycleRate * (1 - z.biteBlend * 0.85);
+          const nextP = z.uPhase + 0.22 * Math.sin(z.uPhase) + 0.08 * Math.sin(2 * z.uPhase - 0.6);
+          z.walkPhase = nextP;
+          const dp = Math.max(0, nextP - prevP);
+          const stanceSweep = 0.16 + 0.84 * Math.abs(Math.sin(nextP));
+          const stepCoeff = z.type === "sion" ? 17.64 : z.type === "morde" ? 18.2 : 36.75 * z.strideScale;
+          z.x += stepCoeff * stanceSweep * dp;
+        }
+        if (z.x > 1370) state.zombies.splice(i, 1);
         continue;
       }
 
@@ -1935,13 +2546,18 @@
         }
       }
 
-      const meleeRange = z.type === "morde" ? 62 : 42;
-      const plantTarget = state.plants.find(
-        (p) => p.row === z.row && !p.stealthed && p.x <= z.x + 12 && (z.x - p.x) <= meleeRange
+      const meleeRange = z.type === "morde" || z.type === "sion" ? 64 : 42;
+      const charmedTarget = state.zombies.find(
+        (cz) => cz.charmed && !cz.headless && !cz.knockedOut && cz.row === z.row && cz.x <= z.x + 14 && z.x - cz.x <= meleeRange
       );
+      const plantTarget = charmedTarget
+        ? null
+        : state.plants.find(
+            (p) => p.row === z.row && !p.stealthed && p.x <= z.x + 12 && (z.x - p.x) <= meleeRange
+          );
 
       // Check if Mordekaiser should cast E ("断魂一扼") to pull a distant visible plant!
-      if (z.type === "morde" && !plantTarget && z.eCooldown <= 0 && z.x <= 1155) {
+      if (z.type === "morde" && !plantTarget && !charmedTarget && z.eCooldown <= 0 && z.x <= 1155) {
         let pullCandidate = null;
         for (const p of state.plants) {
           const dist = z.x - p.x;
@@ -1972,30 +2588,66 @@
         }
       }
 
-      const targetBlend = plantTarget ? 1 : 0;
+      const hasMeleeTarget = Boolean(plantTarget || charmedTarget);
+      const targetBlend = hasMeleeTarget ? 1 : 0;
       z.biteBlend += (targetBlend - z.biteBlend) * Math.min(1, dt * 11.0);
 
-      if (plantTarget) {
+      if (hasMeleeTarget) {
         z.isBiting = true;
+        const dealHit = (dmg, isHeavySmash, isAxe = false) => {
+          if (charmedTarget) {
+            if (isAxe) SFX.sionAxe();
+            else if (isHeavySmash) SFX.mordeSmash();
+            else SFX.chomp();
+            damageZombie(charmedTarget, dmg, charmedTarget.x, charmedTarget.footY - 48, isHeavySmash || isAxe, "#ff6ec7", 0);
+          } else if (plantTarget) {
+            if (isAxe) {
+              SFX.sionAxe();
+              state.shakeMag = Math.max(state.shakeMag, 3.8);
+              state.shakeTime = Math.max(state.shakeTime, 0.14);
+            }
+            applyDamageToPlant(plantTarget, dmg, isHeavySmash || isAxe);
+          }
+        };
+
         if (z.type === "morde") {
           // Mordekaiser Overhead Nightfall Mace Smash: 2x Normal Zombie Damage (60 DMG per smash!)
           const prevCyc = z.smashCycle;
-          z.smashCycle += dt * 1.18; // ~0.85s per colossal mace swing
+          z.smashCycle += dt * 1.18;
           if (z.smashCycle >= 1.0) {
             z.smashCycle -= 1.0;
             z.smashDealtInCycle = false;
           }
-          // Impact occurs at smashCycle === 0.56 when Nightfall slams into the turf!
           if (!z.smashDealtInCycle && z.smashCycle >= 0.56 && prevCyc < 0.56) {
             z.smashDealtInCycle = true;
-            applyDamageToPlant(plantTarget, NORMAL_ZOMBIE_BITE * 2, true);
+            dealHit(NORMAL_ZOMBIE_BITE * 2, true, false);
+          }
+        } else if (z.type === "sion" && z.reviveState === "alive") {
+          // Phase 1 TheShy Sion: Very slow colossal axe cleave = 1/3 Normal Zombie attack speed (1.68s per swing!)
+          const prevAx = z.axeCycle;
+          z.axeCycle += dt / 1.68;
+          if (z.axeCycle >= 1.0) {
+            z.axeCycle -= 1.0;
+            z.axeDealtInCycle = false;
+          }
+          if (!z.axeDealtInCycle && z.axeCycle >= 0.58 && prevAx < 0.58) {
+            z.axeDealtInCycle = true;
+            dealHit(NORMAL_ZOMBIE_BITE * 2, false, true);
+          }
+        } else if (z.type === "sion" && z.reviveState === "revived") {
+          // Phase 2 Revived TheShy Sion: Furious 2x Normal Zombie bare-fist attack speed (0.28s per slam!)
+          z.chompPhase += dt * 21.0;
+          z.biteTimer -= dt;
+          if (z.biteTimer <= 0) {
+            z.biteTimer = 0.28;
+            dealHit(NORMAL_ZOMBIE_BITE, false, false);
           }
         } else {
           z.chompPhase += dt * 11.2;
           z.biteTimer -= dt;
           if (z.biteTimer <= 0) {
             z.biteTimer = 0.56;
-            applyDamageToPlant(plantTarget, NORMAL_ZOMBIE_BITE, false);
+            dealHit(NORMAL_ZOMBIE_BITE, false, false);
           }
         }
       } else {
@@ -2007,7 +2659,7 @@
 
         const dp = Math.max(0, nextP - prevP);
         const stanceSweep = 0.16 + 0.84 * Math.abs(Math.sin(nextP));
-        const stepCoeff = z.type === "morde" ? 18.2 : 36.75 * z.strideScale;
+        const stepCoeff = z.type === "sion" ? 17.64 : z.type === "morde" ? 18.2 : 36.75 * z.strideScale;
         z.x -= stepCoeff * stanceSweep * dp;
       }
 
@@ -2059,7 +2711,7 @@
 
     if (
       state.spawnedIndex >= waves.length &&
-      state.zombies.length === 0 &&
+      state.zombies.every((z) => z.charmed) &&
       !state.victoryCup
     ) {
       const c = getCellRect(2, 5);
@@ -2081,6 +2733,11 @@
       if (pt.kind === "ring") {
         pt.r += (pt.maxR - pt.r) * Math.min(1, dt * 14);
       } else {
+        if (pt.drag) {
+          const d = Math.pow(pt.drag, dt * 60);
+          pt.vx *= d;
+          pt.vy *= d;
+        }
         pt.x += pt.vx * dt;
         pt.y += pt.vy * dt;
         if (pt.gravity) pt.vy += pt.gravity * dt;
@@ -2093,7 +2750,7 @@
 
   function maybeSpawnVictoryCup(zx, zFootY) {
     const waves = currentLevel().waves;
-    const aliveRemaining = state.zombies.filter((z) => !z.headless && !z.knockedOut && z.hp > 0);
+    const aliveRemaining = state.zombies.filter((z) => !z.charmed && !z.headless && !z.knockedOut && z.hp > 0);
     if (state.spawnedIndex >= waves.length && aliveRemaining.length === 0 && !state.victoryCup) {
       spawnVictoryCupAt(Math.max(320, Math.min(1080, zx)), zFootY);
     }
@@ -2126,13 +2783,24 @@
 
         if (heroDef && !existing && images[heroDef.spriteKey]) {
           ctx.save();
-          ctx.strokeStyle = "rgba(10, 200, 185, 0.55)";
+          // Show Sakiko-style 3-lane (上中下三格) musical range preview when placing JackeyLove!
+          if (heroDef.id === "jkl") {
+            for (let r = Math.max(0, row - 1); r <= Math.min(ROWS - 1, row + 1); r++) {
+              if (!lvl.activeRows.includes(r)) continue;
+              for (let c = col; c < COLS; c++) {
+                const rc = getCellRect(r, c);
+                ctx.fillStyle = r === row ? "rgba(124, 156, 255, 0.22)" : "rgba(155, 114, 255, 0.16)";
+                ctx.fillRect(rc.x + 2, rc.y + 2, rc.w - 4, rc.h - 4);
+              }
+            }
+          }
+          ctx.strokeStyle = heroDef.id === "jkl" ? "rgba(140, 178, 255, 0.85)" : "rgba(10, 200, 185, 0.55)";
           ctx.lineWidth = 2;
           ctx.strokeRect(cell.x + 4, cell.y + 4, cell.w - 8, cell.h - 8);
-          ctx.globalAlpha = 0.52;
+          ctx.globalAlpha = 0.56;
           const spr = heroDef.id === "bin" && images.bin_back ? images.bin_back : images[heroDef.spriteKey];
-          const w = heroDef.id === "uzi" ? 96 : heroDef.id === "bin" ? 104 : 112;
-          const h = heroDef.id === "uzi" ? 136 : heroDef.id === "bin" ? 128 : 114;
+          const w = heroDef.id === "uzi" ? 96 : heroDef.id === "bin" ? 104 : heroDef.id === "jkl" ? 100 : 112;
+          const h = heroDef.id === "uzi" ? 136 : heroDef.id === "bin" ? 128 : heroDef.id === "jkl" ? 136 : 114;
           ctx.drawImage(spr, cell.cx - w * 0.5, cell.footY - h + 8, w, h);
           ctx.restore();
         } else if (state.selectedTool === "shovel" && existing) {
@@ -2242,10 +2910,20 @@
       ctx.save();
       ctx.translate(p.x, p.footY);
 
-      ctx.fillStyle = "rgba(18, 42, 8, 0.34)";
+      ctx.fillStyle = "rgba(22, 46, 10, 0.36)";
       ctx.beginPath();
-      ctx.ellipse(0, 0, 38, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 39, 11.5, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Elastic PopCap spring pop-in when newly planted!
+      if (p.spawnPop > 0) {
+        const sp = 1 - p.spawnPop / 0.38; // 0 -> 1
+        const env = Math.pow(1 - sp, 1.8);
+        const osc = Math.cos(sp * Math.PI * 2.5);
+        const popSX = 1 + 0.24 * env * osc;
+        const popSY = 1 - 0.32 * env * osc;
+        ctx.scale(popSX, Math.max(0.55, popSY));
+      }
 
       // Subtle emerald drag aura while being pulled by TheShy Mordekaiser E!
       if (p.beingPulled) {
@@ -2320,55 +2998,75 @@
             ctx.stroke();
           }
         } else {
-          // STANCE 2: 健身形态 (Articulated 3-Punch Boxer + Breather Weave!)
-          const weaveX = p.punchStep === 0 ? Math.sin(p.swayPhase * 1.3) * 3.2 : 0;
-          const weaveY = p.punchStep === 0 ? -Math.abs(Math.cos(p.swayPhase * 1.3)) * 3.0 : 0;
+          // STANCE 2: 健身形态 (Shared-Canvas 168x192 Aligned Boxing Rig — Zero Seams & Zero Detachment!)
+          const weaveX = p.punchStep === 0 ? Math.sin(p.swayPhase * 1.3) * 3.0 : 0;
+          const weaveY = p.punchStep === 0 ? -Math.abs(Math.cos(p.swayPhase * 1.3)) * 2.8 : 0;
 
           let lungeX = 0;
-          let bodyTilt = 0;
+          let bodyTiltDeg = 0;
           let leadDx = 0, leadAng = Math.sin(p.swayPhase * 1.3) * 4;
           let rearDx = 0, rearAng = -Math.sin(p.swayPhase * 1.3) * 4;
 
           if (p.punchStep > 0) {
             const u = 1 - p.punchStepTimer / p.punchStepDur;
-            const thrust = Math.sin(u * Math.PI); // 0 -> 1 -> 0 smooth snap!
+            const thrust = Math.sin(u * Math.PI);
             if (p.punchStep === 1) {
               // Punch 1: Fast Lead Jab
               lungeX = thrust * 7;
-              bodyTilt = thrust * 4;
-              leadDx = thrust * 11;
-              leadAng = thrust * 38;
-              rearAng = -thrust * 8;
+              bodyTiltDeg = thrust * 4;
+              leadDx = thrust * 10;
+              leadAng = thrust * 24;
+              rearAng = -thrust * 6;
             } else if (p.punchStep === 2) {
               // Punch 2: Straight Cross
-              lungeX = thrust * 12;
-              bodyTilt = thrust * 7;
-              leadAng = -thrust * 10;
-              rearDx = thrust * 24;
-              rearAng = thrust * 26;
+              lungeX = thrust * 11;
+              bodyTiltDeg = thrust * 6;
+              leadAng = -thrust * 8;
+              rearDx = thrust * 16;
+              rearAng = thrust * 20;
             } else if (p.punchStep === 3) {
-              // Punch 3: Explosive Heavy Haymaker Finisher!
-              const coil = u < 0.25 ? -(u / 0.25) * 6 : Math.sin(((u - 0.25) / 0.75) * Math.PI) * 20;
+              // Punch 3: Heavy Haymaker Finisher!
+              const coil = u < 0.25 ? -(u / 0.25) * 5 : Math.sin(((u - 0.25) / 0.75) * Math.PI) * 16;
               const pThrust = u < 0.25 ? 0 : Math.sin(((u - 0.25) / 0.75) * Math.PI);
               lungeX = coil;
-              bodyTilt = pThrust * 11;
-              leadDx = pThrust * 8;
-              leadAng = pThrust * 20;
-              rearDx = pThrust * 34;
-              rearAng = pThrust * 34;
+              bodyTiltDeg = pThrust * 9;
+              leadDx = pThrust * 6;
+              leadAng = pThrust * 16;
+              rearDx = pThrust * 20;
+              rearAng = pThrust * 26;
             }
           }
 
-          const S_BOX = 0.84;
-          ctx.translate(weaveX + lungeX, weaveY + 6);
-          ctx.scale(S_BOX, S_BOX);
+          ctx.translate(weaveX + lungeX, weaveY);
+          ctx.rotate((bodyTiltDeg * Math.PI) / 180);
 
-          // 1. Lead Arm (front-right shoulder)
-          drawBone(ctx, "bin_arm_lead", [23.8 + leadDx, -74.8 - leadDx * 0.12], leadAng);
-          // 2. Boxer Body + Leaf Base
-          drawBone(ctx, "bin_box_body", [0, 0], bodyTilt);
-          // 3. Rear Power Cross Arm
-          drawBone(ctx, "bin_arm_rear", [-47.6 + rearDx, -73.44 - rearDx * 0.16], rearAng);
+          const w = 122;
+          const h = 140;
+          const ox = -w * 0.5;
+          const oy = -h + 10;
+          const sxB = w / 168;
+          const syB = h / 192;
+
+          if (images.bin_box_body && images.bin_arm_lead && images.bin_arm_rear) {
+            // 1. Lead Arm (front-right shoulder pivot: 115.1, 88.2)
+            ctx.save();
+            ctx.translate(ox + 115.1 * sxB + leadDx, oy + 88.2 * syB);
+            ctx.rotate((leadAng * Math.PI) / 180);
+            ctx.drawImage(images.bin_arm_lead, -115.1 * sxB, -88.2 * syB, w, h);
+            ctx.restore();
+
+            // 2. Boxer Body + Leaf Base
+            ctx.drawImage(images.bin_box_body, ox, oy, w, h);
+
+            // 3. Rear Power Cross Arm (left shoulder pivot: 36.9, 88.9)
+            ctx.save();
+            ctx.translate(ox + 36.9 * sxB + rearDx, oy + 88.9 * syB);
+            ctx.rotate((rearAng * Math.PI) / 180);
+            ctx.drawImage(images.bin_arm_rear, -36.9 * sxB, -88.9 * syB, w, h);
+            ctx.restore();
+          } else if (images.bin_box_full) {
+            ctx.drawImage(images.bin_box_full, ox, oy, w, h);
+          }
         }
 
         ctx.restore();
@@ -2535,6 +3233,93 @@
           const h = 140;
           ctx.drawImage(images.uzi_normal, -w * 0.5, -h + 8, w, h);
         }
+      } else if (p.kind === "jkl") {
+        // ==================== 哥哥 JACKEYLOVE 3-PART ARTICULATED SINGING ANIMATION ====================
+        const singPulse = p.jklSingGlow > 0 ? p.jklSingGlow / 0.36 : 0;
+        const singBeat = p.attackAnim > 0 ? Math.sin((1 - p.attackAnim / 0.28) * Math.PI) : 0;
+        const isSinging = singPulse > 0.02;
+        const rowDir = (p.jklTargetRow || p.row) - p.row; // -1 (up), 0 (mid), +1 (down)
+
+        // Concert floor ring under JackeyLove
+        ctx.save();
+        ctx.strokeStyle = isSinging
+          ? `rgba(130, 185, 255, ${0.58 + 0.32 * singPulse})`
+          : "rgba(120, 168, 255, 0.42)";
+        ctx.lineWidth = isSinging ? 2.4 : 1.7;
+        ctx.beginPath();
+        ctx.ellipse(0, -1, 41 + singBeat * 4, 12.5 + singBeat * 1.2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Rhythmic concert body groove (subtle bounce & torso sway)
+        const bodyBounceY = isSinging ? -singBeat * 4.5 : -Math.abs(Math.sin(p.swayPhase)) * 1.5;
+        const bodyTilt = Math.sin(p.swayPhase * (isSinging ? 2.2 : 1.0)) * (isSinging ? 0.055 : 0.032);
+        const sx = 1 + singBeat * 0.045;
+        const sy = 1 - singBeat * 0.035;
+
+        ctx.translate(0, bodyBounceY);
+        ctx.rotate(bodyTilt);
+        ctx.scale(sx, sy);
+
+        if (images.jkl_body && images.jkl_head && images.jkl_mic_arm) {
+          const w = 116;
+          const h = 150;
+          const ox = -w * 0.5;
+          const oy = -h + 10;
+          const scaleX = w / 164;
+          const scaleY = h / 212;
+
+          // 1. TES Jersey Torso + 4-Leaf Base
+          ctx.drawImage(images.jkl_body, ox, oy, w, h);
+
+          // 2. Articulated Head (passionate singing nod & high-note tilt around neck pivot!)
+          const neckX = ox + 79.4 * scaleX;
+          const neckY = oy + 80.5 * scaleY;
+          const headNodRad = isSinging
+            ? (-0.11 * singBeat + Math.sin(p.swayPhase * 3.2) * 0.07 + rowDir * 0.06 * singPulse)
+            : Math.sin(p.swayPhase * 1.2) * 0.045;
+          ctx.save();
+          ctx.translate(neckX, neckY);
+          ctx.rotate(headNodRad);
+          ctx.drawImage(images.jkl_head, -79.4 * scaleX, -80.5 * scaleY, w, h);
+          ctx.restore();
+
+          // 3. Articulated Microphone Arm (lifts mic up to mouth & pumps rhythmically on every note!)
+          const elbowX = ox + 36.7 * scaleX;
+          const elbowY = oy + 148.9 * scaleY;
+          const micLiftY = isSinging ? -(4.5 + singBeat * 5.0) : 2.0 + Math.sin(p.swayPhase * 1.6) * 1.2;
+          const micForwardX = isSinging ? 2.5 + singBeat * 3.0 : 0;
+          const micRotRad = isSinging
+            ? (-0.10 - singBeat * 0.09 + rowDir * 0.07 * singPulse)
+            : 0.04 + Math.sin(p.swayPhase * 1.6) * 0.03;
+          ctx.save();
+          ctx.translate(elbowX + micForwardX, elbowY + micLiftY);
+          ctx.rotate(micRotRad);
+          if (singPulse > 0.1) {
+            ctx.filter = `brightness(${1 + 0.14 * singPulse}) drop-shadow(0 0 6px rgba(120, 178, 255, 0.65))`;
+          }
+          ctx.drawImage(images.jkl_mic_arm, -36.7 * scaleX, -148.9 * scaleY, w, h);
+          ctx.restore();
+
+          // 4. Glowing Sonic Equalizer Arcs pouring directly from the raised microphone grille!
+          if (singPulse > 0.02) {
+            ctx.save();
+            ctx.translate(10 + micForwardX, -76 + micLiftY);
+            for (let wIdx = 0; wIdx < 2; wIdx++) {
+              const rad = 13 + (1 - singPulse) * 34 + wIdx * 11;
+              ctx.strokeStyle = `rgba(140, 195, 255, ${singPulse * (0.82 - wIdx * 0.28)})`;
+              ctx.lineWidth = 2.4 - wIdx * 0.6;
+              ctx.beginPath();
+              ctx.arc(0, 0, rad, -0.78, 0.78);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        } else if (images.jkl_normal) {
+          const w = 104;
+          const h = 142;
+          ctx.drawImage(images.jkl_normal, -w * 0.5, -h + 9, w, h);
+        }
       } else if (p.stealthStrikeAnim > 0) {
         const t = 1 - p.stealthStrikeAnim / 0.68;
         const lungeX = Math.sin(Math.min(1, t * 2.1) * Math.PI) * 28;
@@ -2555,11 +3340,18 @@
         let sx = 1 + Math.sin(p.swayPhase * 2) * 0.018;
         let sy = 1 - Math.sin(p.swayPhase * 2) * 0.018;
 
-        if (p.attackAnim > 0) {
+        // Subtle Peashooter puff-up anticipation right before firing!
+        if (p.shootTimer > 0 && p.shootTimer < 0.22 && p.attackAnim <= 0) {
+          const ant = 1 - p.shootTimer / 0.22;
+          swayRot -= ant * 0.055;
+          sx += ant * 0.075;
+          sy -= ant * 0.055;
+        } else if (p.attackAnim > 0) {
           const a = 1 - p.attackAnim / 0.34;
-          swayRot += Math.sin(a * Math.PI) * 0.09;
-          sx = 1 + Math.sin(a * Math.PI) * 0.09;
-          sy = 1 - Math.sin(a * Math.PI) * 0.06;
+          const snap = Math.sin(a * Math.PI);
+          swayRot += snap * 0.11;
+          sx = 1 + snap * 0.11;
+          sy = 1 - snap * 0.07;
         }
 
         ctx.rotate(swayRot);
@@ -2600,7 +3392,13 @@
     // Bin 健身形态 Boxing Pivots
     bin_box_body: [61.2, 153.68],
     bin_arm_lead: [18.7, 38.42],
-    bin_arm_rear: [16.66, 15.98]
+    bin_arm_rear: [16.66, 15.98],
+    // TheShy Sion Skeletal Pivots
+    sn_torso: [54.72, 128.52],
+    sn_axe_arm: [104.06, 22.88],
+    sn_fist_arm: [15.98, 13.72],
+    sn_leg_front: [40.8, 12.18],
+    sn_leg_back: [40.12, 12.46]
   };
 
   function fkPoint(origin, dx, dy, deg) {
@@ -2738,6 +3536,144 @@
     drawBone(ctx, "mk_mace_arm", maceShoulder, torsoAng + maceAng);
   }
 
+  // Full 60 FPS Articulated Skeletal Renderer for TheShy Sion (Phase 1 Axe + 3s Revive + Phase 2 Crimson Berserk!)
+  function drawSionSkeleton(ctx, z, collapseEase) {
+    const p = z.walkPhase;
+    const bb = z.biteBlend;
+    const isReviving = z.reviveState === "reviving";
+    const isRevived = z.reviveState === "revived";
+
+    if (isReviving) {
+      // 1.0s Fast Explosive Resurrection Choreography: kneel drop -> crimson surge -> roar rise!
+      const prog = Math.max(0, Math.min(1, 1 - z.reviveTimer / 1.0)); // 0 -> 1
+      let kneelDrop = 0;
+      let torsoTilt = 0;
+      let tremor = 0;
+      if (prog < 0.25) {
+        const u = prog / 0.25;
+        kneelDrop = u * 36;
+        torsoTilt = -u * 26;
+      } else if (prog < 0.80) {
+        const u = (prog - 0.25) / 0.55;
+        kneelDrop = 36 - u * 8;
+        torsoTilt = -26 + u * 8;
+        tremor = Math.sin(state.time * 48) * (2.5 + u * 5.0);
+      } else {
+        const u = (prog - 0.80) / 0.20;
+        kneelDrop = 28 * (1 - u);
+        torsoTilt = -18 * (1 - u) + u * 12;
+        tremor = Math.sin(state.time * 55) * 4.0 * (1 - u);
+      }
+
+      // Crimson Soul Furnace Necrotic Ritual Circle on grass!
+      ctx.save();
+      const pulse = 0.65 + 0.35 * Math.sin(state.time * 14);
+      const rRad = 52 + prog * 34;
+      const g = ctx.createRadialGradient(0, -10, 6, 0, -10, rRad);
+      g.addColorStop(0, `rgba(255, 68, 52, ${0.55 * pulse})`);
+      g.addColorStop(0.65, `rgba(180, 16, 24, ${0.32 * pulse})`);
+      g.addColorStop(1, "rgba(120, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(0, -4, rRad, rRad * 0.34, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(255, 86, 68, ${0.85 * pulse})`;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(0, -4, rRad * 0.85, rRad * 0.28, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rising crimson soul pillar behind Sion
+      const pGrad = ctx.createLinearGradient(0, 0, 0, -210);
+      pGrad.addColorStop(0, `rgba(255, 52, 42, ${0.42 * prog})`);
+      pGrad.addColorStop(1, "rgba(255, 52, 42, 0)");
+      ctx.fillStyle = pGrad;
+      ctx.fillRect(-38, -210, 76, 206);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(tremor, kneelDrop);
+      ctx.filter = `sepia(${0.45 * prog}) saturate(${1.4 + 2.2 * prog}) hue-rotate(${-35 * prog}deg) brightness(${1 + 0.35 * prog})`;
+      const hip = [0, -82];
+      drawBone(ctx, "sn_fist_arm", [hip[0] - 34, hip[1] - 64], torsoTilt + 38 - prog * 68);
+      drawBone(ctx, "sn_leg_back", [hip[0] - 12, hip[1] - 2], 18);
+      drawBone(ctx, "sn_leg_front", [hip[0] + 14, hip[1] - 2], -20);
+      drawBone(ctx, "sn_torso", hip, torsoTilt);
+      drawBone(ctx, "sn_fist_arm", [hip[0] + 34, hip[1] - 60], torsoTilt - 28 - prog * 55);
+      ctx.restore();
+      return;
+    }
+
+    const strideDamp = (1 - bb * 0.80) * (1 - collapseEase * 0.45);
+    const legSwing = Math.sin(p) * (isRevived ? 28 : 19) * strideDamp;
+    const bounce = Math.abs(Math.sin(p)) * (isRevived ? 8.5 : 4.5) * strideDamp;
+    const hip = [2, -84 - bounce + collapseEase * 24];
+
+    const walkTorso = (isRevived ? -12 : -5) + Math.sin(p * 2) * (isRevived ? 4.5 : 2.8);
+    let torsoAng = lerp(walkTorso, isRevived ? -16 : -10, bb) + collapseEase * 44;
+
+    // Arm animations: Phase 1 slow colossal axe cleave vs Phase 2 furious rapid bare-fist pummel!
+    let frontArmAng = 6 + Math.sin(p) * 14;
+    let backArmAng = 14 - Math.sin(p) * 16;
+
+    if (!isRevived && bb > 0.1) {
+      // Phase 1 Slow Overhead Battleaxe Cleave (1.68s per swing!)
+      const sc = z.axeCycle || 0;
+      let axeSwing = 0;
+      if (sc < 0.44) {
+        const u = sc / 0.44;
+        axeSwing = -u * u * 78; // Heavy windup lifting colossal skull axe high overhead!
+        torsoAng += u * 16;
+      } else if (sc < 0.62) {
+        const u = (sc - 0.44) / 0.18;
+        axeSwing = -78 + u * u * 126; // Crushing downward cleave!
+        torsoAng += 16 - u * 34;
+      } else {
+        const u = (sc - 0.62) / 0.38;
+        axeSwing = 48 * (1 - u);
+        torsoAng += -18 * (1 - u);
+      }
+      frontArmAng = lerp(frontArmAng, axeSwing, bb);
+      backArmAng = lerp(backArmAng, 22 + Math.sin(sc * Math.PI * 2) * 14, bb);
+    } else if (isRevived) {
+      if (bb > 0.1) {
+        // Phase 2 Furious 2x Speed Alternating Iron-Gauntlet Fists!
+        frontArmAng = lerp(frontArmAng, 48 + Math.sin(z.chompPhase) * 42, bb);
+        backArmAng = lerp(backArmAng, 48 - Math.sin(z.chompPhase) * 42, bb);
+        torsoAng += Math.sin(z.chompPhase) * 6 * bb;
+      } else {
+        frontArmAng = -24 + Math.sin(p) * 34;
+        backArmAng = 28 - Math.sin(p) * 34;
+      }
+    }
+
+    ctx.save();
+    if (isRevived && !z.charmed) {
+      // Blazing Crimson Glory-in-Death Berserk Aura!
+      ctx.filter = "sepia(0.55) saturate(3.2) hue-rotate(-36deg) brightness(1.12) drop-shadow(0 0 10px rgba(255, 42, 32, 0.85))";
+    }
+
+    const torOrigin = [hip[0], hip[1] + 2];
+    const backShoulder = fkPoint(torOrigin, -36, -64, torsoAng);
+    const frontShoulder = fkPoint(torOrigin, 34, -62, torsoAng);
+
+    // 1. Back Arm (iron gauntlet fist)
+    drawBone(ctx, "sn_fist_arm", backShoulder, torsoAng + backArmAng);
+    // 2. Armored Warboot Legs
+    drawBone(ctx, "sn_leg_back", [hip[0] - 12, hip[1] - 4], legSwing + collapseEase * 18);
+    drawBone(ctx, "sn_leg_front", [hip[0] + 14, hip[1] - 2], -legSwing + collapseEase * 12);
+    // 3. Hulking Torso + TheShy Grinning Head & Red Ribbon + Glowing Belly Furnace
+    drawBone(ctx, "sn_torso", torOrigin, torsoAng);
+    // 4. Foreground Weapon Arm (Phase 1 Colossal Skull Battleaxe | Phase 2 Enraged Bare Fist!)
+    if (!isRevived) {
+      drawBone(ctx, "sn_axe_arm", frontShoulder, torsoAng + frontArmAng);
+    } else {
+      drawBone(ctx, "sn_fist_arm", frontShoulder, torsoAng + frontArmAng);
+    }
+    ctx.restore();
+  }
+
   function drawZombies() {
     const sorted = [...state.zombies].sort((a, b) => a.row - b.row || b.x - a.x);
 
@@ -2746,9 +3682,9 @@
       ctx.translate(z.x, z.footY);
 
       if (!z.knockedOut) {
-        const sw = z.type === "morde" ? 36 : 24;
-        const sh = z.type === "morde" ? 10 : 7;
-        ctx.fillStyle = "rgba(15, 32, 8, 0.36)";
+        const sw = z.type === "morde" || z.type === "sion" ? 38 : 24;
+        const sh = z.type === "morde" || z.type === "sion" ? 11 : 7;
+        ctx.fillStyle = z.charmed ? "rgba(255, 80, 185, 0.34)" : "rgba(15, 32, 8, 0.36)";
         ctx.beginPath();
         ctx.ellipse(0, 0, sw, sh, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -2767,11 +3703,31 @@
         ctx.globalAlpha = Math.max(0, 1 - Math.max(0, (c - 0.55) / 0.45));
       }
 
+      // Charmed Ally Zombies flip horizontally to march RIGHT & glow rosy-magenta!
+      if (z.charmed) {
+        ctx.scale(-1, 1);
+      }
+
       if (z.hitFlash > 0) {
-        ctx.filter = "brightness(1.52) saturate(1.08)";
+        ctx.filter = "brightness(1.48) saturate(1.1)";
+      } else if (z.charmed) {
+        ctx.filter = "hue-rotate(-32deg) saturate(1.42) drop-shadow(0 0 8px rgba(255, 105, 198, 0.82))";
+      }
+
+      // Physical damped hit-recoil kickback on projectile/punch impact!
+      if (z.hitRecoil > 0 && !z.knockedOut) {
+        const rk = Math.sin(z.hitRecoil * Math.PI * 0.85) * z.hitRecoil;
+        ctx.translate(rk * 5.5, 0);
+        ctx.rotate(rk * 0.085);
       }
 
       ctx.scale(z.strideScale, z.strideScale);
+
+      if (z.type === "sion") {
+        drawSionSkeleton(ctx, z, collapseEase);
+        ctx.restore();
+        continue;
+      }
 
       if (z.type === "morde") {
         drawMordekaiserSkeleton(ctx, z, collapseEase);
@@ -2965,6 +3921,97 @@
     }
 
     for (const pr of state.projectiles) {
+      // ==================== 哥哥 JACKEYLOVE AUTHENTIC ARKNIGHTS SAKIKO MUSICAL STAFF & ORB VFX ====================
+      if (pr.kind === "note" || pr.kind === "charm_note") {
+        // 1. Silky Cobalt-Indigo-White 5-Line Musical Staff Ribbon + Embedded Mini Notes (丰川祥子五线谱流光!)
+        if (pr.trail && pr.trail.length >= 3) {
+          ctx.save();
+          const tail = pr.trail[0];
+          const head = pr.trail[pr.trail.length - 1];
+
+          // Luminous outer cobalt-violet ribbon aura
+          const glowGrad = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+          glowGrad.addColorStop(0, "rgba(74, 109, 255, 0)");
+          glowGrad.addColorStop(0.5, "rgba(92, 133, 255, 0.24)");
+          glowGrad.addColorStop(1, "rgba(184, 224, 255, 0.52)");
+          ctx.strokeStyle = glowGrad;
+          ctx.lineWidth = 22;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          for (let k = 0; k < pr.trail.length; k++) {
+            const pt = pr.trail[k];
+            if (k === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          }
+          ctx.stroke();
+
+          // Crisp glowing 5-line musical staff strands
+          const staffGrad = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+          staffGrad.addColorStop(0, "rgba(92, 133, 255, 0)");
+          staffGrad.addColorStop(0.45, "rgba(145, 192, 255, 0.58)");
+          staffGrad.addColorStop(1, "rgba(240, 248, 255, 0.96)");
+          ctx.strokeStyle = staffGrad;
+          for (let lineIdx = -2; lineIdx <= 2; lineIdx++) {
+            ctx.lineWidth = lineIdx === 0 ? 1.8 : 1.05;
+            ctx.beginPath();
+            for (let k = 0; k < pr.trail.length; k++) {
+              const pt = pr.trail[k];
+              const taper = k / (pr.trail.length - 1);
+              const wave = Math.sin(pr.phase - k * 0.28) * 1.6 * taper;
+              const py = pt.y + lineIdx * 4.2 * (0.55 + 0.45 * taper) + wave;
+              if (k === 0) ctx.moveTo(pt.x, py);
+              else ctx.lineTo(pt.x, py);
+            }
+            ctx.stroke();
+          }
+
+          // Delicate white mini musical notes riding along the glowing staff!
+          if (pr.trail.length >= 10) {
+            const midNode = pr.trail[Math.floor(pr.trail.length * 0.52)];
+            ctx.fillStyle = "rgba(235, 246, 255, 0.86)";
+            ctx.shadowColor = "#5c85ff";
+            ctx.shadowBlur = 6;
+            ctx.font = '800 12px "Segoe UI Symbol", sans-serif';
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("♪", midNode.x, midNode.y - 6);
+          }
+          ctx.restore();
+        }
+
+        // 2. Crystalline Sakiko Sapphire-Indigo-White Musical Note Orb!
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        const orbR = 17;
+        const grad = ctx.createRadialGradient(0, 0, 1.5, 0, 0, orbR * 1.65);
+        grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+        grad.addColorStop(0.32, "rgba(176, 218, 255, 0.94)");
+        grad.addColorStop(0.62, "rgba(86, 114, 255, 0.68)");
+        grad.addColorStop(1, "rgba(62, 54, 198, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, orbR * 1.65, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp glowing crystalline orb rim
+        ctx.strokeStyle = "rgba(224, 242, 255, 0.96)";
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.arc(0, 0, orbR * 0.78, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Crisp white musical note emblem inside the glowing sphere
+        ctx.fillStyle = "#ffffff";
+        ctx.shadowColor = "#4263eb";
+        ctx.shadowBlur = 10;
+        ctx.font = '900 17px "Segoe UI Symbol", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(pr.glyph || "♪", 0, 1);
+        ctx.restore();
+        continue;
+      }
+
       ctx.save();
       ctx.translate(pr.x, pr.y);
 
@@ -3100,10 +4147,113 @@
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
       if (pt.kind === "ring") {
         ctx.strokeStyle = pt.color;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
         ctx.ellipse(pt.x, pt.y, pt.r, pt.r * 0.34, 0, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.globalAlpha *= 0.45;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(pt.x, pt.y, pt.r * 0.72, pt.r * 0.24, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (pt.kind === "spark") {
+        // Artisan velocity-aligned tapered impact spark (bright core + colored rim!)
+        const ang = Math.atan2(pt.vy, pt.vx);
+        const speedScale = Math.min(1.4, Math.hypot(pt.vx, pt.vy) / 140);
+        const halfLen = (pt.len || 12) * (0.45 + 0.55 * speedScale);
+        const halfW = Math.max(1.2, (pt.r || 2.5) * (pt.life / pt.maxLife));
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(ang);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.moveTo(halfLen, 0);
+        ctx.lineTo(0, halfW);
+        ctx.lineTo(-halfLen * 0.9, 0);
+        ctx.lineTo(0, -halfW);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.moveTo(halfLen * 0.65, 0);
+        ctx.lineTo(0, halfW * 0.45);
+        ctx.lineTo(-halfLen * 0.45, 0);
+        ctx.lineTo(0, -halfW * 0.45);
+        ctx.closePath();
+        ctx.fill();
+      } else if (pt.kind === "droplet") {
+        // Hand-inked PopCap cartoon teardrop splash!
+        const ang = Math.atan2(pt.vy, pt.vx);
+        const rad = Math.max(1.4, pt.r * (0.5 + 0.5 * (pt.life / pt.maxLife)));
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(ang);
+        ctx.fillStyle = pt.color;
+        ctx.strokeStyle = "rgba(24, 18, 12, 0.55)";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(rad * 1.45, 0);
+        ctx.quadraticCurveTo(0, rad * 1.05, -rad * 1.1, 0);
+        ctx.quadraticCurveTo(0, -rad * 1.05, rad * 1.45, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (pt.kind === "hit_pop") {
+        // Hand-inked crisp comic impact star flash!
+        const prog = 1 - pt.life / pt.maxLife;
+        const rad = pt.r * (0.65 + prog * 0.65);
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.rot || 0);
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        const spikes = 6;
+        for (let s = 0; s < spikes * 2; s++) {
+          const r = s % 2 === 0 ? rad : rad * 0.36;
+          const a = (s / (spikes * 2)) * Math.PI * 2;
+          if (s === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (pt.kind === "star_flash") {
+        // Authentic Arknights Sakiko X-cross diamond sonic burst (真音斩)!
+        const p = pt.life / pt.maxLife;
+        const rad = pt.r * (1.35 - p * 0.45);
+        ctx.translate(pt.x, pt.y);
+        // Outer indigo-violet bloom
+        const bg = ctx.createRadialGradient(0, 0, 2, 0, 0, rad * 0.85);
+        bg.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+        bg.addColorStop(0.45, pt.color);
+        bg.addColorStop(1, "rgba(62, 54, 198, 0)");
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(0, 0, rad * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Razor-sharp glowing X-cross blades
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = "#ffffff";
+        ctx.shadowColor = pt.color;
+        ctx.shadowBlur = 16;
+        for (let k = 0; k < 2; k++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.beginPath();
+          ctx.moveTo(0, -rad * 1.15);
+          ctx.lineTo(rad * 0.14, 0);
+          ctx.lineTo(0, rad * 1.15);
+          ctx.lineTo(-rad * 0.14, 0);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (pt.kind === "note_glyph") {
+        ctx.fillStyle = pt.color;
+        ctx.shadowColor = pt.color;
+        ctx.shadowBlur = 8;
+        ctx.font = `900 ${Math.round(pt.r || 14)}px "Segoe UI Symbol", "Microsoft YaHei", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(pt.glyph || "♪", pt.x, pt.y);
       } else {
         ctx.fillStyle = pt.color;
         ctx.beginPath();
@@ -3507,6 +4657,231 @@
     ctx.restore();
   }
 
+  // ==================== 活体手绘氛围（飘云、暖阳斜光、蒲公英微尘、主界面实景群像） ====================
+  const AMBIENT_MOTES = Array.from({ length: 18 }, (_, i) => ({
+    x: (i * 83 + 40) % 1376,
+    y: 120 + ((i * 137) % 560),
+    r: 1.4 + (i % 3) * 0.7,
+    speedX: 10 + (i % 5) * 4.5,
+    phase: i * 1.13
+  }));
+
+  function drawPaintedAtmosphere() {
+    const t = state.time;
+    ctx.save();
+
+    // 1. Soft hand-painted sunlit clouds drifting across the top sky behind the fence
+    const clouds = [
+      { base: 140, y: 38, s: 1.0, spd: 8.5 },
+      { base: 620, y: 26, s: 0.82, spd: 6.2 },
+      { base: 1080, y: 44, s: 1.12, spd: 9.8 }
+    ];
+    for (const c of clouds) {
+      const cx = ((c.base + t * c.spd) % 1560) - 90;
+      ctx.save();
+      ctx.translate(cx, c.y);
+      ctx.scale(c.s, c.s);
+      ctx.fillStyle = "rgba(255, 250, 234, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 44, 15, 0, 0, Math.PI * 2);
+      ctx.ellipse(-22, 7, 26, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(24, 6, 28, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Gentle warm afternoon sunbeams angling across the front yard
+    const beamAlpha = 0.042 + 0.014 * Math.sin(t * 0.75);
+    const beamGrad = ctx.createLinearGradient(120, 0, 880, 620);
+    beamGrad.addColorStop(0, `rgba(255, 244, 198, ${beamAlpha * 1.35})`);
+    beamGrad.addColorStop(0.55, `rgba(255, 232, 165, ${beamAlpha * 0.65})`);
+    beamGrad.addColorStop(1, "rgba(255, 224, 140, 0)");
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(160, 0);
+    ctx.lineTo(490, 0);
+    ctx.lineTo(940, 726);
+    ctx.lineTo(540, 726);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Drifting sunlit dandelion seeds / warm pollen motes
+    for (const m of AMBIENT_MOTES) {
+      const mx = (m.x + t * m.speedX) % 1396 - 10;
+      const my = m.y + Math.sin(t * 1.15 + m.phase) * 18;
+      const ma = 0.24 + 0.22 * Math.sin(t * 2.1 + m.phase);
+      ctx.fillStyle = `rgba(255, 250, 212, ${ma})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawSunlitOverlay() {
+    // Ultra-subtle warm storybook edge vignette that binds sprites & painted yard together
+    ctx.save();
+    const vig = ctx.createRadialGradient(
+      canvas.width * 0.5, canvas.height * 0.48, canvas.width * 0.34,
+      canvas.width * 0.5, canvas.height * 0.5, canvas.width * 0.66
+    );
+    vig.addColorStop(0, "rgba(255, 240, 190, 0)");
+    vig.addColorStop(1, "rgba(28, 19, 8, 0.20)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+
+  function drawTitleDiorama() {
+    const t = state.time;
+    const lvl = currentLevel();
+
+    // Showcase Defenders on left lawn (Rows 1, 2, 3)
+    const heroShowcase = [];
+    if (lvl.deck.includes("uzi")) heroShowcase.push({ kind: "uzi", row: 1, col: 1 });
+    if (lvl.deck.includes("jkl")) heroShowcase.push({ kind: "jkl", row: 2, col: 1 });
+    else heroShowcase.push({ kind: "knight", row: 2, col: 1 });
+    if (lvl.deck.includes("bin")) heroShowcase.push({ kind: "bin", row: 3, col: 2 });
+
+    for (const h of heroShowcase) {
+      const cell = getCellRect(h.row, h.col);
+      ctx.save();
+      ctx.translate(cell.cx, cell.footY);
+      ctx.fillStyle = "rgba(22, 46, 10, 0.36)";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 39, 11.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const sway = Math.sin(t * 3.4 + h.row) * 0.045;
+      const sx = 1 + Math.sin(t * 6.8 + h.row) * 0.02;
+      const sy = 1 - Math.sin(t * 6.8 + h.row) * 0.02;
+
+      if (h.kind === "uzi" && images.uzi_body && images.uzi_arms_cup) {
+        const hoistPulse = Math.max(0, Math.sin(t * 1.4) - 0.35) / 0.65;
+        const armLift = 4 - hoistPulse * 14;
+        ctx.rotate(sway);
+        ctx.scale(sx, sy);
+        if (hoistPulse > 0.1) {
+          const halo = ctx.createRadialGradient(0, -104 + armLift, 6, 0, -104 + armLift, 52);
+          halo.addColorStop(0, `rgba(255, 242, 168, ${0.65 * hoistPulse})`);
+          halo.addColorStop(1, "rgba(255, 195, 24, 0)");
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(0, -104 + armLift, 52, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.drawImage(images.uzi_arms_cup, -59, -155 + armLift, 118, 164);
+        ctx.drawImage(images.uzi_body, -59, -155, 118, 164);
+      } else if (h.kind === "jkl" && images.jkl_normal) {
+        ctx.rotate(sway);
+        ctx.scale(sx, sy);
+        ctx.drawImage(images.jkl_normal, -52, -133, 104, 142);
+      } else if (h.kind === "bin" && images.bin_box_full) {
+        const bounceY = -Math.abs(Math.sin(t * 4.2)) * 3.2;
+        ctx.translate(Math.sin(t * 2.1) * 2.5, bounceY);
+        ctx.scale(sx, sy);
+        ctx.drawImage(images.bin_box_full, -52, -121, 104, 129);
+      } else if (h.kind === "knight" && images.knight_normal) {
+        ctx.rotate(sway);
+        ctx.scale(sx, sy);
+        ctx.drawImage(images.knight_normal, -58, -110, 116, 118);
+      }
+      ctx.restore();
+    }
+
+    // Showcase Animated Skeletal Zombies eyeing the yard on the right!
+    const zActors = [
+      { type: "normal", row: 1, x: 1125 + Math.sin(t * 0.7) * 14, scale: 0.48 },
+      { type: "flag", row: 2, x: 1205 + Math.sin(t * 0.8 + 1.2) * 12, scale: 0.60 }
+    ];
+    if (lvl.id === "1-4") {
+      zActors.push({ type: "sion", row: 3, x: 1135 + Math.sin(t * 0.65 + 2.2) * 10, scale: 0.78 });
+    } else if (lvl.id !== "1-1") {
+      zActors.push({ type: "morde", row: 3, x: 1140 + Math.sin(t * 0.65 + 2.2) * 10, scale: 0.84 });
+    }
+    for (const za of zActors) {
+      const cell = getCellRect(za.row, 8);
+      const mockZ = {
+        type: za.type,
+        walkPhase: t * (za.type === "sion" ? 1.25 : za.type === "morde" ? 1.55 : 1.75) + za.row,
+        biteBlend: 0,
+        chompPhase: 0,
+        leanBias: 0,
+        lostArm: false,
+        headless: false,
+        reviveState: "alive",
+        reviveTimer: 0,
+        axeCycle: 0,
+        charmed: false,
+        eState: "none",
+        eTimer: 0,
+        smashCycle: 0
+      };
+      ctx.save();
+      ctx.translate(za.x, cell.footY);
+      ctx.fillStyle = "rgba(18, 36, 8, 0.36)";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, za.type === "morde" || za.type === "sion" ? 38 : 24, za.type === "morde" || za.type === "sion" ? 11 : 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.scale(za.scale, za.scale);
+
+      if (za.type === "sion") {
+        drawSionSkeleton(ctx, mockZ, 0);
+      } else if (za.type === "morde") {
+        drawMordekaiserSkeleton(ctx, mockZ, 0);
+      } else {
+        const p = mockZ.walkPhase;
+        const backLeg = computeLegPose(p, 0.45, 0);
+        const frontLeg = computeLegPose(p + Math.PI, 0.45, 0);
+        const bkRel = fkPoint([-8, 4], -20, 52, backLeg.thigh);
+        const baRel = fkPoint(bkRel, -8, 48, backLeg.thigh + backLeg.knee);
+        const fkRel = fkPoint([8, 4], 1, 35, frontLeg.thigh);
+        const faRel = fkPoint(fkRel, 30, 60, frontLeg.thigh + frontLeg.knee);
+        const soleReachY = Math.max(baRel[1] + 23, faRel[1] + 23);
+        const hip = [6, -soleReachY];
+        const torsoAng = -4.5 + Math.sin(p * 2 - 0.55) * 4.0;
+        const bHip = [hip[0] - 8, hip[1] + 4];
+        const bKnee = fkPoint(bHip, -20, 52, backLeg.thigh);
+        const bAnk = fkPoint(bKnee, -8, 48, backLeg.thigh + backLeg.knee);
+        const fHip = [hip[0] + 8, hip[1] + 4];
+        const fKnee = fkPoint(fHip, 1, 35, frontLeg.thigh);
+        const fAnk = fkPoint(fKnee, 30, 60, frontLeg.thigh + frontLeg.knee);
+
+        if (za.type === "flag") {
+          drawBone(ctx, "zb_back_thigh", bHip, backLeg.thigh);
+          drawBone(ctx, "zb_back_calf", bKnee, backLeg.thigh + backLeg.knee);
+          drawBone(ctx, "zb_shoe_back", bAnk, backLeg.shoeWorld);
+          drawBone(ctx, "zb_pelvis", [hip[0] + 2, hip[1] + 2], torsoAng * 0.4, 0.72, 0.92);
+          drawBone(ctx, "zb_front_shin", fKnee, frontLeg.thigh + frontLeg.knee);
+          drawBone(ctx, "zb_front_thigh", fHip, frontLeg.thigh);
+          drawBone(ctx, "zb_shoe_front", fAnk, frontLeg.shoeWorld);
+          const bodyOrigin = [hip[0] + 2, hip[1] + 8];
+          drawBone(ctx, "ig_part_glow_arm", fkPoint(bodyOrigin, 28, -24, torsoAng), torsoAng - Math.cos(p) * 14);
+          drawBone(ctx, "ig_part_body", bodyOrigin, torsoAng);
+          drawBone(ctx, "ig_part_flag_arm", fkPoint(bodyOrigin, -36, -28, torsoAng), torsoAng + Math.sin(p + 0.45) * 7.5);
+        } else {
+          const torOrigin = [hip[0] + 3, hip[1] + 6];
+          drawBone(ctx, "zb_arm_back", fkPoint(torOrigin, -46, -68, torsoAng), torsoAng + 16 - Math.cos(p - 0.35) * 16);
+          drawBone(ctx, "zb_back_thigh", bHip, backLeg.thigh);
+          drawBone(ctx, "zb_back_calf", bKnee, backLeg.thigh + backLeg.knee);
+          drawBone(ctx, "zb_shoe_back", bAnk, backLeg.shoeWorld);
+          drawBone(ctx, "zb_pelvis", [hip[0], hip[1] + 2], torsoAng * 0.4);
+          drawBone(ctx, "zb_front_shin", fKnee, frontLeg.thigh + frontLeg.knee);
+          drawBone(ctx, "zb_front_thigh", fHip, frontLeg.thigh);
+          drawBone(ctx, "zb_shoe_front", fAnk, frontLeg.shoeWorld);
+          drawBone(ctx, "zb_torso", torOrigin, torsoAng);
+          const headAng = torsoAng * 0.65 + Math.sin(p * 2 - 1.15) * 5.0;
+          const neckPos = fkPoint(torOrigin, -38, -88, torsoAng);
+          drawBone(ctx, "zb_jaw", fkPoint(neckPos, -5, -18, headAng), headAng - 5);
+          drawBone(ctx, "zb_head_upper", neckPos, headAng);
+          drawBone(ctx, "zb_arm_front", fkPoint(torOrigin, -18, -68, torsoAng), torsoAng + 13 + Math.cos(p - 0.35) * 18);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.save();
     if (state.shakeTime > 0) {
@@ -3517,6 +4892,14 @@
     }
 
     drawStageBackground();
+    drawPaintedAtmosphere();
+    if (state.phase === "title") {
+      drawTitleDiorama();
+      drawSunlitOverlay();
+      ctx.restore();
+      return;
+    }
+
     drawMordekaiserEClaws();
     drawMowers();
     drawPlants();
@@ -3524,6 +4907,7 @@
     drawProjectiles();
     drawParticles();
     drawTrophies();
+    drawSunlitOverlay();
     drawHextechHUD();
 
     ctx.restore();

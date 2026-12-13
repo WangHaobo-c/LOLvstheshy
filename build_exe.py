@@ -113,6 +113,7 @@ namespace AllHeroesVsJiangsi
 
         private static byte[] _htmlBytes;
         private static byte[] _icoBytes;
+        private static byte[] _titleMp4Bytes;
         private static volatile bool _pageServed = false;
         private static long _lastPingTicks = DateTime.UtcNow.Ticks;
         private static volatile bool _shuttingDown = false;
@@ -125,6 +126,7 @@ namespace AllHeroesVsJiangsi
             // Ensure single instance per launch or clean isolation
             _htmlBytes = LoadGzipResource("GameHtmlGz");
             _icoBytes = LoadRawResource("AppIco");
+            _titleMp4Bytes = LoadRawResource("TitleBgMp4");
 
             TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
@@ -225,6 +227,11 @@ namespace AllHeroesVsJiangsi
                             WriteResponse(ns, "200 OK", "image/x-icon", _icoBytes);
                             return;
                         }
+                        if (path.StartsWith("/assets/title_bg.mp4") && _titleMp4Bytes != null)
+                        {
+                            WriteRangeResponse(ns, req, "video/mp4", _titleMp4Bytes);
+                            return;
+                        }
 
                         _pageServed = true;
                         WriteResponse(ns, "200 OK", "text/html; charset=utf-8", _htmlBytes);
@@ -232,6 +239,49 @@ namespace AllHeroesVsJiangsi
                 }
                 catch { }
             }
+        }
+
+        private static void WriteRangeResponse(NetworkStream ns, string req, string contentType, byte[] data)
+        {
+            int total = data.Length;
+            int start = 0;
+            int end = total - 1;
+            bool isPartial = false;
+
+            foreach (string line in req.Split(new[] { "\r\n" }, StringSplitOptions.None))
+            {
+                if (line.StartsWith("Range:", StringComparison.OrdinalIgnoreCase))
+                {
+                    int eq = line.IndexOf("bytes=");
+                    if (eq >= 0)
+                    {
+                        string[] parts = line.Substring(eq + 6).Trim().Split('-');
+                        int sVal, eVal;
+                        if (parts.Length >= 1 && int.TryParse(parts[0], out sVal)) start = Math.Max(0, Math.Min(total - 1, sVal));
+                        if (parts.Length >= 2 && int.TryParse(parts[1], out eVal)) end = Math.Max(start, Math.Min(total - 1, eVal));
+                        isPartial = true;
+                    }
+                    break;
+                }
+            }
+
+            int len = end - start + 1;
+            string status = isPartial ? "206 Partial Content" : "200 OK";
+            string header =
+                "HTTP/1.1 " + status + "\r\n" +
+                "Content-Type: " + contentType + "\r\n" +
+                "Accept-Ranges: bytes\r\n" +
+                (isPartial ? ("Content-Range: bytes " + start + "-" + end + "/" + total + "\r\n") : "") +
+                "Content-Length: " + len + "\r\n" +
+                "Cache-Control: public, max-age=3600\r\n" +
+                "Connection: close\r\n\r\n";
+            byte[] hBytes = Encoding.ASCII.GetBytes(header);
+            ns.Write(hBytes, 0, hBytes.Length);
+            if (len > 0)
+            {
+                ns.Write(data, start, len);
+            }
+            ns.Flush();
         }
 
         private static void WriteResponse(NetworkStream ns, string status, string contentType, byte[] body)
@@ -356,6 +406,7 @@ def compile_exe():
     with open(CS_PATH, "w", encoding="utf-8-sig") as f:
         f.write(CS_SOURCE)
 
+    title_mp4 = os.path.join(ASSETS_DIR, "title_bg.mp4")
     cmd = [
         CSC_PATH,
         "/nologo",
@@ -370,6 +421,8 @@ def compile_exe():
         "/r:System.Windows.Forms.dll",
         CS_PATH
     ]
+    if os.path.exists(title_mp4):
+        cmd.insert(7, f"/resource:{title_mp4},TitleBgMp4")
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
         print("CSC ERROR:\n", res.stdout, res.stderr)
